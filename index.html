@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b10">
+<link rel="icon" href="data:,">
+<title>Deadlane</title>
+<style>
+:root{--safe:#4fd18b;--treasure:#ffd23f;--cursed:#c08aff;--hazard:#ff4a3d;--rot:#4d6b3c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0a0b10;color:#fff;font:16px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+/* cqw below follows the camera, which fits the lanes to the width of this box. */
+#app{position:relative;height:100vh;height:100dvh;max-width:62vh;margin:auto;overflow:hidden;container-type:size}
+#view{width:100%;height:100%;display:block}
+#app>:not(#view):not(.screen){pointer-events:none}
+.safe{color:var(--safe)}.treasure{color:var(--treasure)}.cursed{color:var(--cursed)}
+
+#hud{position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto;display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-shadow:0 1px 3px #000}
+#top{grid-column:1/-1;display:flex;gap:8px;height:34px}
+#coins{font-size:34px;font-weight:800;line-height:1;color:var(--treasure)}
+#mult{font-size:34px;font-weight:800;line-height:1;text-align:right}
+#mult[data-level="1"]{color:#ff9d5c}#mult[data-level="2"]{color:var(--hazard)}
+/* Two lines at most, the height of the coin number, so nothing below ever moves. */
+#reward{flex:1;min-width:0;align-self:center;text-align:center;font-size:14px;line-height:17px;white-space:nowrap;color:var(--treasure)}
+#reward small{display:block;font-size:12px;line-height:14px;color:#d5d8e6}
+#reward .paid{display:inline-block;font-size:clamp(13px,4.6cqw,18px);line-height:34px;transform-origin:left;animation:pop .3s}
+#reward:has(.paid){text-align:left}
+@keyframes pop{from{transform:scale(1.6)}}
+/* Takes the place of the second HUD line, at the same height, so the cards never move or get covered. */
+#noisy{grid-column:1/-1;justify-self:end;background:var(--hazard);border-radius:6px;padding:0 6px;font-size:clamp(11.5px,3.7cqw,14px);line-height:19px;font-weight:700;white-space:nowrap;text-shadow:none;animation:stretch .3s}
+#hud:has(#noisy:not([hidden])) :is(#place,#horde-text){display:none}
+@keyframes stretch{from{transform:scaleY(1.6)}}
+#place,#horde-text{font-size:14px;line-height:19px;color:#d5d8e6}
+#horde-text{text-align:right}
+#relics{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;font-size:13px}
+#relics span{background:#000a;border:1px solid var(--cursed);border-radius:6px;padding:1px 6px}
+#relics .shield{border-color:#fff;background:#fff3}
+#relics .spent{opacity:.5;text-decoration:line-through}
+
+#doors{position:absolute;inset:118px 8px auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+#doors div{display:flex;flex-direction:column;align-items:center;background:#0c0e16e6;border:2px solid;border-radius:10px;padding:6px 2px;line-height:1.2}
+#doors span{display:flex;align-items:center;gap:4px}
+#doors em{font-style:normal;font-size:26px;font-weight:800;line-height:1;color:var(--treasure)}
+#doors div.on{background:#2b3048;outline:3px solid #fff}
+#doors strong{font-size:17px}#doors small,#doors b{font-size:12px;color:#fff}
+.icon{width:44px;height:44px;fill:currentColor}
+
+#toast{position:absolute;inset:auto 24px calc(50% + 38cqw);text-align:center;background:#000c;border-radius:10px;padding:8px 12px;font-weight:600;z-index:3}
+#hud i{font-style:normal}
+@container (max-height:700px){#toast{left:8px;right:8px;padding:3px 6px;font-size:12px}#hud i{display:none}#relics span{font-size:15px}#doors{top:96px}#doors .icon{width:24px;height:24px}#doors em{font-size:20px}#doors div{padding:2px}#doors strong{font-size:15px}#doors small,#doors b{font-size:11px}}
+#pause{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:800;text-align:center;background:#0008}
+#flash{position:absolute;inset:0;background:var(--hazard);opacity:0}
+#flash.pulse{animation:flash .25s}
+@keyframes flash{from{opacity:.45}to{opacity:0}}
+
+/* The hands that cover the screen once the horde has caught the player. Before that the horde is 3D. */
+#horde{position:absolute;inset:0;overflow:hidden}
+#horde svg{position:absolute;fill:var(--rot);stroke:#1d2a16;stroke-width:1.5;transition:transform .25s ease-out}
+.low{top:calc(50% + 64cqw);width:21cqw;height:32cqw;transform:translateY(60cqw)}
+.low:nth-of-type(even){margin-top:4cqw}
+.side{top:calc(50% - 22cqw);width:16cqw;height:24cqw}
+.side.l{left:0;transform:translateX(-20cqw) rotate(60deg)}
+.side.r{right:0;transform:translateX(20cqw) rotate(-60deg)}
+#horde.caught{z-index:4;background:#0b1008;transition:background .3s}
+#horde.caught .low{transform:translateY(-62cqw) scale(4.2)}
+#horde.caught .side.l{transform:translateX(18cqw) rotate(60deg) scale(3.4)}
+#horde.caught .side.r{transform:translateX(-18cqw) rotate(-60deg) scale(3.4)}
+
+/* At the player's shoulder, where one lane is about 32cqw wide; hud.ts sets --x. */
+#gain{position:absolute;top:calc(50% + 20cqw);left:calc(50% + var(--x,0px));min-width:18cqw;font-size:30px;font-weight:800;line-height:1;color:var(--treasure);text-shadow:0 2px 4px #000,0 0 2px #000;opacity:0}
+#gain.pulse{animation:gain .7s ease-out}
+@keyframes gain{from{opacity:1;transform:scale(1.5)}25%{transform:none}60%{opacity:1}to{opacity:0;transform:translateY(-8cqw)}}
+
+.screen{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:20px;text-align:center;background:#080910d9;cursor:pointer;overflow:auto;touch-action:pan-y}
+.screen>*{flex-shrink:0}
+.screen h1{margin:0;font-size:44px}.screen p{margin:0}
+.screen button{font:inherit;color:#fff;background:#2b3048;border:1px solid #6d7596;border-radius:10px;padding:12px 18px;min-height:48px}
+.screen #go,.screen #again{font-size:22px;font-weight:800;color:#10131c;background:#fff;width:min(280px,90%);min-height:64px}
+#result button{animation:unlock .8s ease-in}
+@keyframes unlock{from{opacity:0}}
+#calm-label{display:flex;align-items:center;gap:8px;min-height:44px}
+#calm-label input{width:22px;height:22px}
+#result-coins{font-size:60px;font-weight:800;line-height:1;color:var(--treasure)}
+#result-doors{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-height:20cqh;overflow:auto;touch-action:pan-y}
+#result-doors li{display:flex;align-items:center;font-size:12px;background:#ffffff14;border-radius:6px;padding:2px 5px}
+#result-doors .icon{width:20px;height:20px}
+#rotate{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;font-size:28px;font-weight:800;text-align:center;background:#0a0b10}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="icon-safe" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+  <symbol id="icon-treasure" viewBox="0 0 24 24"><path d="M6 4h12v4H6zM4 10h16v4H4zM2 16h20v4H2z"/></symbol>
+  <symbol id="icon-cursed" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18v12h-4v6H7v-6H3zM6.5 7v4.500h4V7zM13.500 7v4.500h4V7z"/></symbol>
+  <symbol id="hand" viewBox="0 0 40 60"><path d="M5 12h6v16h2V3h6v25h2V1h6v27h2V6h6v30H33v24H11V40H5z"/></symbol>
+</svg>
+<div id="app">
+  <canvas id="view"></canvas>
+  <div id="horde" aria-hidden="true">
+    <svg class="low" style="left:0"><use href="#hand"/></svg>
+    <svg class="low" style="left:20cqw"><use href="#hand"/></svg>
+    <svg class="low" style="left:40cqw"><use href="#hand"/></svg>
+    <svg class="low" style="left:60cqw"><use href="#hand"/></svg>
+    <svg class="low" style="left:79cqw"><use href="#hand"/></svg>
+    <svg class="side l"><use href="#hand"/></svg>
+    <svg class="side r"><use href="#hand"/></svg>
+  </div>
+  <div id="gain" aria-hidden="true"></div>
+  <div id="flash"></div>
+  <div id="hud">
+    <div id="top"><div id="coins">0</div><div id="reward"></div><div id="mult">×1</div></div>
+    <div id="noisy" role="status" hidden></div>
+    <div id="place"></div><div id="horde-text"></div>
+    <div id="relics"></div>
+  </div>
+  <div id="doors" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="pause" hidden></div>
+  <div id="title" class="screen">
+    <h1>Deadlane</h1>
+    <p>Geser kiri/kanan pindah jalur, atas lompat, bawah slide.<br>Di desktop: panah atau WASD.</p>
+    <p>Lompat atau slide menembus zombie untuk menghantamnya. Rantai panjang memperbesar hadiah di ujung ruangan. Horde makin dekat, koin makin mahal, tetapi tersandung saat horde menempel berarti mati.</p>
+    <button id="go" autofocus>Lari</button>
+    <label id="calm-label"><input type="checkbox" id="calm"> Tanpa guncangan dan kilat</label>
+  </div>
+  <div id="result" class="screen" hidden>
+    <p>Horde menangkapmu</p>
+    <div id="result-coins"></div>
+    <p id="result-best"></p>
+    <p id="result-info"></p>
+    <p id="result-chain"></p>
+    <p id="result-count"></p>
+    <ol id="result-doors" aria-label="Urutan pintu dan pengali saat masuk"></ol>
+    <button id="again">Lari lagi</button>
+    <button id="same-seed">Seed sama</button>
+  </div>
+</div>
+<div id="rotate" hidden>Putar ponsel ke posisi tegak</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

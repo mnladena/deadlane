@@ -1,0 +1,156 @@
+import { createRun, step, type GameEvent, type Run } from './sim.ts';
+import { Loop } from './loop.ts';
+import { installInput } from './input.ts';
+import { TUNING } from './tuning.ts';
+import { createView } from './view.ts';
+import { sound, suspendAudio, unlockAudio } from './audio.ts';
+import { $, clearMessages, drawHud, pulse, showEvent, showResult } from './hud.ts';
+
+const BEST_KEY = 'deadlane.best';
+/** Coins of a run whose page was hidden or closed. Read once at the next start. */
+const CUT_KEY = 'deadlane.cut';
+const CALM_KEY = 'deadlane.calm';
+/** Taps meant for the run must not skip the result. Matches the button fade in index.html. */
+const RESULT_LOCK = 800;
+const calm = $<HTMLInputElement>('calm');
+const view = createView($<HTMLCanvasElement>('view'));
+const loop = new Loop();
+
+const urlSeed = Number(new URLSearchParams(location.search).get('seed')?.trim() || NaN);
+let run: Run = createRun(Number.isInteger(urlSeed) ? urlSeed >>> 0 : newSeed());
+let phase: 'title' | 'run' | 'dying' | 'result' = 'title';
+let shake = 0;
+/** Seconds the picture still stands after a smash. Wall clock only: the simulation just starts its next step later. */
+let hold = 0;
+let sinceDeath = 0;
+let beat = 0;
+let resultAt = 0;
+let best = 0; // remembered here too, because storage may be blocked
+let pressed = { x: 0, y: 0 };
+
+function newSeed() { return Math.floor(Math.random() * 1e9); }
+function load(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
+function save(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ } }
+function drop(key: string) { try { localStorage.removeItem(key); } catch { /* storage may be blocked */ } }
+function loadScore(key: string) { const n = Number(load(key)); return Number.isSafeInteger(n) && n > 0 ? n : 0; }
+
+const sideways = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+const imageLost = () => view.renderer.getContext().isContextLost();
+/** Every reason the player cannot see the run right now. */
+const blocked = () => document.hidden || sideways.matches || imageLost();
+
+function start(seed: number) {
+  if (blocked()) return;
+  run = createRun(seed);
+  loop.reset();
+  shake = hold = 0;
+  beat = 0;
+  phase = 'run';
+  $('title').hidden = $('result').hidden = true;
+  clearMessages();
+  $('flash').classList.remove('pulse');
+  unlockAudio();
+}
+
+function finish() {
+  phase = 'result';
+  resultAt = performance.now();
+  drop(CUT_KEY); // the final coins count, even when the pouch leaked since the page was hidden
+  best = Math.max(best, loadScore(BEST_KEY));
+  const isBest = run.coins > best;
+  if (isBest) save(BEST_KEY, String(best = run.coins));
+  showResult(run, best, isBest);
+}
+
+function present(e: GameEvent) {
+  showEvent(e, run);
+  if (e === 'coin') sound.coin(run.hordeLevel);
+  else if (e === 'stumble' || e === 'baited' || e === 'dead') {
+    if (e === 'dead') sound.dead(); else sound.stumble();
+    if (!calm.checked) { shake = 1; pulse('flash'); }
+  } else if (e === 'jump') sound.jump();
+  else if (e === 'slide') sound.slide();
+  else if (e === 'door') sound.door();
+  else if (e === 'relic') sound.relic();
+  else if (e === 'payout') sound.payout();
+  else if (e === 'noisy' || e === 'closing') sound.noisy();
+  else if (e === 'smash') {
+    sound.smash(Math.min(run.chain, TUNING.chainCap));
+    if (!calm.checked) { shake = Math.max(shake, 0.4); hold = 0.05; }
+  } else if (e === 'shield') sound.shield();
+  else if (e === 'shatter') {
+    sound.shatter();
+    if (!calm.checked) shake = 1;
+  }
+}
+
+function pause() {
+  if (phase !== 'run') return;
+  loop.pause();
+  suspendAudio();
+}
+function resume() {
+  if (phase !== 'run' || !loop.paused || blocked()) return;
+  loop.resume();
+  unlockAudio();
+}
+
+/** A phone may kill a hidden page without another event, so the coins are kept here. */
+function keepCoins() { if (phase === 'run' || phase === 'dying') save(CUT_KEY, String(run.coins)); }
+best = loadScore(BEST_KEY);
+const cut = loadScore(CUT_KEY);
+if (cut > best) save(BEST_KEY, String(best = cut));
+drop(CUT_KEY);
+
+installInput(a => { if (phase === 'run') loop.press(a); });
+const recheck = () => { $('rotate').hidden = !sideways.matches; if (blocked()) pause(); else resume(); };
+recheck();
+document.addEventListener('visibilitychange', recheck);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepCoins(); });
+window.addEventListener('pagehide', keepCoins);
+sideways.addEventListener('change', recheck);
+view.renderer.domElement.addEventListener('webglcontextlost', recheck);
+view.renderer.domElement.addEventListener('webglcontextrestored', recheck);
+window.addEventListener('blur', pause);
+window.addEventListener('focus', resume);
+window.addEventListener('pointerdown', resume);
+window.addEventListener('keydown', resume);
+window.addEventListener('resize', view.resize);
+$('calm-label').addEventListener('click', e => e.stopPropagation());
+const savedCalm = load(CALM_KEY);
+calm.checked = savedCalm ? savedCalm === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;
+calm.addEventListener('change', () => save(CALM_KEY, calm.checked ? '1' : '0'));
+// One gate for every button and "tap anywhere": a drag is not a tap, and a fresh result ignores taps.
+window.addEventListener('pointerdown', e => { if (e.isPrimary) pressed = { x: e.clientX, y: e.clientY }; }, true);
+window.addEventListener('click', e => {
+  // Keyboard clicks have detail 0 and no position.
+  const dragged = e.detail > 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) >= TUNING.swipePixels;
+  if (dragged || (phase === 'result' && performance.now() - resultAt < RESULT_LOCK)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+$('title').addEventListener('click', () => start(run.seed));
+$('result').addEventListener('click', () => start(newSeed()));
+$('same-seed').addEventListener('click', e => { e.stopPropagation(); start(run.seed); });
+
+let last = performance.now();
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.max(0, now - last) / 1000;
+  last = now;
+  if (phase === 'run') {
+    const still = Math.min(hold, dt);
+    hold -= still;
+    loop.frame(dt - still, actions => step(run, actions));
+    if (run.dead) { phase = 'dying'; sinceDeath = 0; }
+    else if (run.hordeLevel > 0 && run.tick - beat > [0, 45, 24][run.hordeLevel]) { beat = run.tick; sound.horde(run.hordeLevel); }
+  } else if (phase === 'dying' && (sinceDeath += dt) > 0.5) finish();
+  for (const e of run.events.splice(0)) present(e);
+  shake = Math.max(0, shake - dt * 3);
+  view.draw(run, loop.acc, shake);
+  drawHud(run, !loop.paused ? '' : imageLost() ? 'Gambar hilang. Menunggu pulih' : 'Jeda. Ketuk untuk lanjut', loop.countdown);
+}
+requestAnimationFrame(frame);
+
+// Used by tools/playtest.mjs. Read-only for players: nothing in the game depends on it.
+if (new URLSearchParams(location.search).has('debug')) {
+  Object.assign(window, { game: { get run() { return run; }, get phase() { return phase; }, loop, view, step } });
+}

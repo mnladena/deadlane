@@ -1,0 +1,25 @@
+{
+  "name": "deadlane",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
+    "typecheck": "tsc",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host",
+    "playtest": "vite build --outDir dist-dev && node --experimental-strip-types --no-warnings tools/playtest.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,776 @@
+// Plays the production build in headless Chrome with an emulated phone. Run: npm run playtest
+// Real touch and key events go through the browser; two scenarios run side by side.
+// Builds to dist-dev, so a preview of dist can stay in use.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { preview } from 'vite';
+import { openPhone, sleep } from './browser.mjs';
+import { findPath } from '../src/dungeon.ts';
+
+const SHOTS = 'playtest';
+mkdirSync(SHOTS, { recursive: true });
+const server = await preview({ build: { outDir: 'dist-dev' }, preview: { port: 5198 }, logLevel: 'error' });
+const URL = `${server.resolvedUrls.local[0]}?debug`;
+const SNAP = `(() => { const r = game.run; return { z: r.z, lane: r.lane, x: r.x, speed: r.speed, spacing: r.spacing, first: r.firstRowZ, rows: r.rows,
+  room: r.room, floor: r.floor, dead: r.dead, horde: r.hordeLevel, tick: r.tick, coins: r.coins, chain: r.chain, shield: r.shield, bounties: r.bounties, rewardZ: r.rewardZ, bounty: r.rewardBounty, pays: r.payout, noisy: r.noisyTick, relics: r.relics, door: r.door, type: r.roomType, phase: game.phase }; })()`;
+
+/** A screenshot can take a second, so time stands still for the game meanwhile. */
+async function still(p, file) {
+  await p.evaluate(`(() => { const l = game.loop; window.__held = Object.hasOwn(l, 'frame') ? l.frame : null; l.frame = () => {}; })()`);
+  await p.shot(`${SHOTS}/${file}.png`);
+  await p.evaluate('(() => { if (window.__held) game.loop.frame = window.__held; else delete game.loop.frame; })()');
+}
+
+const HOLD = 'game.loop.frame = () => {}, 0';
+const FRAMES = 'new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok())))';
+const VISIBLE = `window.__see = id => { const e = document.getElementById(id); return e.checkVisibility({ visibilityProperty: true }) ? e.innerText.replace(/\\s+/g, ' ') : ''; }, 0`;
+const UNLOCK = 850; // the result screen ignores taps for its first 0.8 s
+/** Starts a run nobody steers. The page itself freezes it or keeps it alive, so a stalled debugger cannot let it die. */
+const begin = async (p, hold = false) => {
+  await p.evaluate(`(() => { const watch = () => { if (game.phase === 'run' && game.run.tick > 5) { ${hold ? HOLD : 'game.run.immune = 99999'}; window.__begun = true; } else requestAnimationFrame(watch); }; watch(); })()`);
+  await p.tap(195, 520);
+  await p.until('window.__begun');
+};
+/** Ends the run now with this many coins and waits for the result screen. */
+const finish = async (p, coins) => {
+  await p.evaluate(`game.run.coins = ${coins}; game.run.dead = true`);
+  await p.until('game.phase === "result"');
+};
+/** Hides the page and returns how, plus the way back. A real second tab in front, as when the player switches apps. */
+const hide = async p => {
+  const { targetId } = await p.send('Target.createTarget', { url: 'about:blank' });
+  await sleep(300);
+  const real = await p.evaluate('document.hidden');
+  if (!real) await p.evaluate(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden }); window.__hidden = true; document.dispatchEvent(new Event('visibilitychange'))`);
+  return { real, show: async () => {
+    await p.send('Target.closeTarget', { targetId });
+    await p.send('Page.bringToFront');
+    if (!real) await p.evaluate(`window.__hidden = false; document.dispatchEvent(new Event('visibilitychange'))`);
+    await p.until('!document.hidden', 3000);
+  } };
+};
+const size = (p, width, height, mobile = true) => p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile });
+
+/**
+ * `doorTypes[room]` is the door to take out of each room.
+ * Plays the checker's path with real input events until `done`. The page stops the game at each
+ * decision point, so a slow debugger round trip cannot make an input late.
+ * `everyZombie` plays the way that smashes them all.
+ */
+async function autopilot(p, log, send, doorTypes, done, hooks = () => {}, everyZombie = false) {
+  await p.evaluate(`window.__until = z => new Promise(ok => {
+    const { loop } = game, room = game.run.room, horde = game.run.hordeLevel, paid = game.run.payout, frame = Object.getPrototypeOf(loop).frame;
+    let stop = false;
+    loop.frame = (dt, step) => {
+      if (stop) return;
+      frame.call(loop, dt, a => {
+        if (stop) return;
+        step(a);
+        const r = game.run;
+        if (r.dead || r.room !== room || r.hordeLevel > horde || r.payout !== paid || r.z >= z) { stop = true; ok(${SNAP}); }
+      });
+    };
+  })`);
+  let s = await p.evaluate(SNAP);
+  try {
+    for (;;) {
+      const path = findPath(s.rows, s.spacing / s.speed, s.relics.includes('shoes'), s.lane, everyZombie), room = s.room;
+      path.push({ lane: s.door.order.indexOf(doorTypes[room]), press: null });
+      for (let i = 0; s.room === room; i = Math.min(i + 1, path.length - 1)) {
+        const { lane, press } = path[i], rowZ = s.first + i * s.spacing;
+        const at = async z => {
+          const before = s.horde;
+          s = await p.evaluate(`__until(${z})`);
+          if (s.horde > before && s.room === room) log(`autopilot tersandung di ruangan ${room}, baris ${i}: ${s.rows[i]}`);
+          await hooks(s);
+          return s.dead || done(s);
+        };
+        while (s.lane !== lane && s.room === room) {
+          await send(lane < s.lane ? 'left' : 'right');
+          if (await at(s.z + 0.01)) return s;
+        }
+        if (press) {
+          if (await at(rowZ - 0.2 * s.speed)) return s;
+          await send(press);
+        }
+        if (await at(i < path.length - 1 ? rowZ + 0.6 : Infinity)) return s;
+      }
+    }
+  } finally { await p.evaluate('delete game.loop.frame, 0'); }
+}
+
+const scenarios = {
+  async 'hantam: lompat, slide, terlewat, tabrak berdiri, perisai, opsi tenang'(p, log) {
+    await p.goto(`${URL}&seed=12`);
+    await p.tap(195, 520);
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    await p.evaluate(VISIBLE);
+    // Real play first: opening, cursed and treasure rooms, every zombie smashed with a swipe.
+    const shots = new Set(), gains = new Set();
+    const shot = async (name, when) => { if (when && !shots.has(name)) { shots.add(name); await still(p, name); } };
+    let s = await autopilot(p, log, p.swipe, ['cursed', 'treasure'], s => s.room === 2 && s.chain === 11, async s => {
+      await p.evaluate(FRAMES);
+      if (s.chain) { gains.add(await p.evaluate('document.getElementById("gain").textContent')); assert.equal(await p.evaluate('__see("horde-text") || "tertutup kabar"').then(t => t === `Rantai ${s.chain}` || t === 'tertutup kabar'), true); }
+      await shot('30-hantam-pertama', s.chain === 1);
+      await shot('31-gelap-bermain', s.type === 'cursed' && s.z > s.first + s.spacing);
+      await shot('32-perisai', s.shield);
+    }, true);
+    assert.deepEqual([s.dead, s.horde, s.chain, s.shield], [false, 1, 11, true]);
+    assert.deepEqual([...gains], ['+1', '+2', '+3', '+4', '+5', '+6', '+7', '+8', '+9', '+10']);
+    assert.ok(await p.evaluate('__see("relics").includes("Perisai")'));
+    log('usapan nyata: 11 zombie di 3 ruangan dihantam beruntun, +1 sampai +10, perisai didapat, tidak pernah tersandung');
+
+    /** Freezes the game, puts one zombie `metres` ahead in `lane`, swipes, then lets real frames run for `ticks` steps. */
+    await p.evaluate(`window.__go = ticks => new Promise(ok => { const { loop } = game, end = game.run.tick + ticks; delete loop.frame; const frame = loop.frame;
+      loop.frame = (dt, step) => frame.call(loop, dt, a => { if (game.run.tick < end && !game.run.dead) step(a); if (game.run.tick >= end || game.run.dead) { loop.frame = () => {}; ok(${SNAP}); } }); })`);
+    const zombie = async (setup, swipe, ticks = 40) => {
+      await p.evaluate(`${HOLD}; Object.assign(game.run, { immune: 0, coinItems: [], obstacles: [], air: 0, slide: 0, x: 1, lane: 1, rewardZ: Infinity }, ${setup}); game.run.door.z = 1e9; game.run.obstacles = [{ lane: game.run.testLane ?? 1, z: game.run.z + 2, kind: 'Z', hit: false }], 0`);
+      if (swipe) await p.swipe(swipe);
+      const s = await p.evaluate(`__go(${ticks})`);
+      await p.evaluate(FRAMES);
+      return s;
+    };
+    for (const swipe of ['up', 'down']) assert.equal((await zombie('{ chain: 3 }', swipe)).chain, 4, swipe);
+    // The shield is explained once the relic text ahead of it in the queue is done.
+    const toasts = [];
+    for (let i = 0; i < 9; i++) {
+      await p.evaluate(`Object.assign(game.run, { obstacles: [], coinItems: [] }); game.run.door.z = 1e9; __go(60).then(() => ${FRAMES})`);
+      toasts.push(await p.evaluate('__see("toast")'));
+    }
+    assert.ok(toasts.includes('▣ Perisai: menahan satu kali tersandung.') && toasts.at(-1) === '', toasts.join(' | '));
+    // A second shield in the same run is not explained again.
+    s = await zombie('{ chain: 9, shield: false, tick: game.run.tick + 300 }', 'up');
+    assert.deepEqual([s.chain, s.shield, await p.evaluate('__see("toast")')], [10, true, '']);
+    // One zombie left in another lane.
+    s = await zombie('{ chain: 5, testLane: 0 }', null);
+    assert.deepEqual([s.chain, s.horde], [0, 1]);
+    assert.equal(await p.evaluate('__see("noisy")'), 'Rantai putus');
+    await zombie('{ chain: 4, testLane: 0, tick: game.run.tick + 300 }', null);
+    assert.equal(await p.evaluate('__see("noisy")'), '', 'rantai pendek putus tanpa kabar');
+    // Standing into one with the shield from the real run, at the deadliest level; then without.
+    s = await zombie('{ chain: 11, testLane: 1, hordeLevel: 2, coins: 500, relics: ["pouch", "bait"], leaked: 7 }', null, 22);
+    assert.deepEqual([s.dead, s.horde, s.chain, s.shield, s.coins], [false, 2, 0, false, 500]);
+    assert.equal(await p.evaluate('__see("noisy")'), 'Perisai pecah!');
+    await p.shot(`${SHOTS}/33-perisai-pecah.png`);
+    s = await zombie('{ relics: [], hordeLevel: 1 }', null);
+    assert.deepEqual([s.dead, s.horde], [false, 2]);
+    assert.match(await p.evaluate('__see("noisy")'), /^Tersandung!/);
+    log('lompat dan slide menghantam; terlewat memutus rantai dengan kabar hanya bila >= 5; berdiri dengan perisai: horde tetap 2, 500 koin utuh; tanpa perisai: tersandung');
+
+    // Wall clock against simulated time around one smash, and the furthest the camera moved sideways.
+    const measure = async calm => {
+      await p.evaluate(`document.getElementById('calm').checked = ${calm}; ${HOLD}; Object.assign(game.run, { immune: 0, hordeLevel: 0, chain: 1, obstacles: [], air: 0, slide: 0 }), 0`);
+      await sleep(1200); // earlier shakes die down
+      await p.evaluate(`game.run.obstacles = [{ lane: game.run.lane, z: game.run.z + 2, kind: 'Z', hit: false }], 0`);
+      await p.swipe('up');
+      return p.evaluate(`new Promise(ok => { const r = game.run, tick = r.tick; let from = 0, base = 0, far = 0; delete game.loop.frame;
+        const f = now => { if (!from) { from = now; base = game.loop.acc + r.tick / 60; } far = Math.max(far, Math.abs(game.view.camera.position.x));
+          if (r.tick - tick < 60) requestAnimationFrame(f); else { game.loop.frame = () => {}; ok([Math.round(now - from - 1000 * (game.loop.acc + r.tick / 60 - base)), far, r.chain]); } };
+        requestAnimationFrame(f); })`);
+    };
+    const [loud, quiet] = [await measure(false), await measure(true)];
+    assert.ok(loud[0] >= 40 && loud[0] <= 75 && loud[1] > 0 && loud[2] === 2, `biasa: ${loud}`);
+    assert.ok(Math.abs(quiet[0]) <= 10 && quiet[1] === 0 && quiet[2] === 2, `tenang: ${quiet}`);
+    log(`satu hantaman: jeda gambar ${loud[0]} ms dan sentakan ${loud[1].toFixed(3)} m; opsi tenang ${quiet[0]} ms dan ${quiet[1]} m`);
+
+    // Staged pictures at both sizes, one hand-stepped state each.
+    await p.evaluate(`document.getElementById('calm').checked = false; window.__steps = (n, ...first) => { for (let i = 0; i < n; i++) { game.run.immune = 9999; game.step(game.run, i ? [] : first); } game.run.immune = 0; }, 0`);
+    const row = (d, cells) => `...[...'${cells}'].map((kind, lane) => ({ lane, z: r.z + ${d} * r.speed, kind, hit: false })).filter(o => o.kind !== '.')`;
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      await size(p, width, height);
+      const stage = async (name, state, after = '') => {
+        await p.evaluate(`(() => { const r = game.run; ${HOLD}; Object.assign(r, { relics: ['bait'], roomType: 'safe', floor: 1, room: 1, speed: 10, chain: 0, shield: false, hordeLevel: 0, x: 1, lane: 1, air: 0, slide: 0,
+          rewardZ: Infinity, payZ: 1e9, rewardBounty: 0, coinItems: [], obstacles: [], door: { z: 1e9, order: [], relic: null }, tick: r.tick + 400, payout: null, noisyTick: -1e9 }, ${state}); __steps(200);
+          r.obstacles = [${row(0.35, '.Z.')}, ${row(1.35, 'L.Z')}, ${row(2.25, 'ZWH')}, ${row(3.15, '.Z.')}]; ${after} })()`);
+        await sleep(1000);
+        await p.shot(`${SHOTS}/${name}-${width}.png`);
+      };
+      await stage('40-zombie-di-depan', '{ hordeLevel: 0, chain: 4, rewardBounty: 10 }');
+      for (const n of [4, 12, 22]) await stage(`41-dihantam-${n}`, '{ chain: 6, rewardBounty: 21 }', `__steps(10); __steps(5, 'up'); while (r.obstacles[0].smashed === undefined) __steps(1); __steps(${n})`);
+      await stage('42-horde-1', '{ hordeLevel: 1 }');
+      for (const [lane, name] of ['kiri', 'tengah', 'kanan'].entries()) {
+        await stage(`43-horde-2-${name}`, `{ hordeLevel: 2, x: ${lane}, lane: ${lane} }`);
+        await stage(`44-horde-2-slide-${name}`, `{ hordeLevel: 2, x: ${lane}, lane: ${lane} }`, "r.obstacles = []; __steps(8, 'down')");
+      }
+      await stage('45-gelap', '{ roomType: "cursed", hordeLevel: 1 }');
+      await stage('46-kartu-aman-rantai', '{ hordeLevel: 1, chain: 12, shield: true, bounties: { safe: 15, treasure: 30, cursed: 0 } }', "r.obstacles = []; r.room = 8; r.floor = 3; r.door = { z: r.z + 24, order: ['safe', 'treasure', 'cursed'], relic: 'pouch' }");
+      assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#doors small")].map(e => e.innerText)'), ['Horde tetap, rantai putus', 'Banyak koin, horde maju', 'Gelap, horde maju']);
+      await p.evaluate('game.run.door = { z: game.run.z, order: ["cursed", "cursed", "cursed"], relic: null }, game.step(game.run)');
+      await p.evaluate(FRAMES);
+      assert.deepEqual(await p.evaluate('[__see("noisy"), game.run.hordeLevel, game.run.floor]'), ['Horde menyusul!', 2, 4]);
+    }
+    log('lantai 4: kartu dan kabar "Horde menyusul!" cocok; tangkapan layar 390x844 dan 320x568 dibuat');
+    await finish(p, 5);
+    assert.match(await p.evaluate('document.getElementById("result").innerText'), /Rantai terpanjang: 11/);
+  },
+
+  async 'sentuh: mulai, lari, pintu, gelap, tersandung, mati, ulang'(p, log) {
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.__listeners = 0;
+      const add = EventTarget.prototype.addEventListener, del = EventTarget.prototype.removeEventListener;
+      EventTarget.prototype.addEventListener = function (...a) { window.__listeners++; return add.apply(this, a); };
+      EventTarget.prototype.removeEventListener = function (...a) { window.__listeners--; return del.apply(this, a); };` });
+    await p.goto(`${URL}&seed=12`);
+    await p.shot(`${SHOTS}/01-mulai.png`);
+    await p.tap(195, 520);
+    await p.until('game.phase === "run" && game.run.tick > 5');
+    let shotRun = false, shotDoor = false;
+    let s = await autopilot(p, log, p.swipe, ['cursed'], s => s.room === 1, async s => {
+      if (!shotRun && s.z > 40) { shotRun = true; await still(p, '02-lari'); }
+      if (!shotDoor && s.door.z - s.z < 2.4 * s.speed) { shotDoor = true; await still(p, '03-pintu'); }
+    });
+    assert.deepEqual([s.dead, s.type, s.horde], [false, 'cursed', 0], 'melewati ruangan 1 tanpa tersandung lalu masuk Terkutuk');
+    log(`ruangan 1 dilewati dengan swipe, koin ${s.coins}, pintu Terkutuk terpilih`);
+    await p.until('game.run.z > game.run.firstRowZ - 8');
+    await still(p, '04-gelap');
+    for (const level of [1, 2]) {
+      await p.until(`game.run.hordeLevel >= ${level}`, 30000);
+      await sleep(300);
+      await still(p, `0${4 + level}-horde-${level}`);
+    }
+    await p.until('game.run.dead', 30000);
+    await sleep(250);
+    await p.shot(`${SHOTS}/07-mati.png`);
+    await p.until('game.phase === "result"');
+    await p.shot(`${SHOTS}/08-hasil.png`);
+    const result = await p.evaluate('document.getElementById("result").innerText');
+    assert.match(result, /Seed 12\b/);
+    assert.match(result, /Terkutuk 1 \(100%\)/);
+    log('layar hasil memuat seed dan ringkasan pintu');
+
+    // Cards, relics, the reward slot and the door list are rewritten in place and differ from run to run.
+    const count = () => p.evaluate(`(() => { const changing = '#doors > *, #relics > *, #reward > *, #result-doors > *'; let n = 0; game.view.scene.traverse(() => n++); const m = game.view.renderer.info.memory;
+      return [window.__listeners, n, m.geometries, m.textures, [...document.querySelectorAll('*')].filter(e => !e.closest(changing)).length, document.querySelectorAll('#doors > *').length <= 3]; })()`);
+    const die = async () => {
+      await p.evaluate('while (!game.run.dead) game.step(game.run)');
+      await p.until('game.phase === "result"');
+    };
+    let before = null, slowest = 0;
+    // Timed inside the page, from the finger lifting to the first simulated step, so debugger stalls do not count.
+    await p.evaluate(`addEventListener('pointerup', () => { const old = game.run, from = performance.now(); window.__restart = null;
+      const watch = () => { if (game.run !== old && game.run.tick > 0) window.__restart = performance.now() - from; else requestAnimationFrame(watch); }; watch(); }, true)`);
+    for (let i = 0; i < 21; i++) {
+      const seed = await p.evaluate('game.run.seed');
+      await sleep(UNLOCK);
+      await p.tap(195, 180); // anywhere on the result screen
+      await p.until('window.__restart');
+      slowest = Math.max(slowest, Math.round(await p.evaluate('window.__restart')));
+      assert.notEqual(await p.evaluate('game.run.seed'), seed);
+      await die();
+      before ??= await count(); // the first restart is the baseline, then 20 more
+    }
+    assert.deepEqual(await count(), before);
+    assert.ok(slowest <= 1000, `ulang paling lama ${slowest} ms`);
+    log(`T9: 20 ulang, [listener, objek scene, geometri, tekstur, elemen DOM tetap, kartu <= 3] tetap [${before}]; satu ketukan sampai lari paling lama ${slowest} ms`);
+  },
+
+  async 'papan ketik: panah, WASD, Enter, seed sama'(p, log) {
+    await p.goto(`${URL}&seed=7`);
+    await p.key('Enter');
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    await p.evaluate('game.run.immune = 99999');
+    for (const [code, check] of [['ArrowLeft', 'lane === 0'], ['KeyD', 'lane === 1'], ['ArrowRight', 'lane === 2'], ['KeyA', 'lane === 1'],
+      ['ArrowUp', 'air > 0'], ['KeyS', 'slide > 0'], ['KeyW', 'air > 0'], ['ArrowDown', 'slide > 0']]) {
+      await p.key(code);
+      await p.until(`game.run.${check}`, 400);
+    }
+    log('delapan tombol bekerja');
+    await p.goto(`${URL}&seed=7`);
+    await p.key('Enter');
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    const codes = { left: 'ArrowLeft', right: 'KeyD', up: 'KeyW', down: 'ArrowDown' };
+    // Treasure, then cursed: the second door carries a bounty of 15 and a relic, earned by real play.
+    const doors = ['treasure', 'cursed', 'treasure'], shots = new Set();
+    const shot = async (name, when) => { if (when && !shots.has(name)) { shots.add(name); await still(p, name); } };
+    const text = id => p.evaluate(`document.getElementById('${id}').innerText.replace(/\\s+/g, ' ')`);
+    const seen = {};
+    const s = await autopilot(p, log, a => p.key(codes[a]), doors, s => s.room === 3, async s => {
+      // The HUD is drawn after the step that stopped the game, so give it a frame.
+      await p.evaluate('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok())))');
+      if (s.room === 1) {
+        if (!seen.noisy) { seen.noisy = await text('noisy'); assert.equal(s.horde, 1); }
+        await shot('09-harta-berisik', s.z > s.first - 14);
+        if (s.door.z - s.z < 2.2 * s.speed) { seen.cards ??= await text('doors'); await shot('14-kartu-hadiah', true); }
+      }
+      if (s.room === 2 && s.bounty) { const t = await text('reward'); if (t.startsWith('Di ujung')) seen.waiting ??= [t, s.bounty]; /* the last payout may still be on screen */ await shot('15-di-ujung', s.z > s.first + 13 * s.spacing); }
+      if (s.room === 2 && !s.bounty) { seen.paid ??= await text('reward'); await shot('16-pembayaran', true); }
+    });
+    assert.deepEqual([s.dead, s.room], [false, 3]);
+    assert.match(seen.noisy, /×2/);
+    assert.match(seen.cards, /\+15/);
+    assert.ok(seen.waiting[0].startsWith(`Di ujung: +${seen.waiting[1]}`) && seen.waiting[1] >= 15, seen.waiting.join());
+    assert.ok(s.pays.bounty >= 15);
+    assert.equal(seen.paid, `+${s.pays.bounty} ×${s.pays.multiplier} = ${s.pays.bounty * s.pays.multiplier}`);
+    assert.deepEqual(s.bounties, { safe: 45, treasure: 0, cursed: 15 });
+    assert.equal(s.relics.length, 1);
+    log(`Harta lalu Terkutuk dengan papan ketik: "${seen.noisy}" | "${seen.waiting[0]}" | "${seen.paid}", koin ${s.coins}`);
+    await p.until('game.phase === "result"', 60000);
+    const seed = await p.evaluate('game.run.seed');
+    assert.equal(seed, 7);
+    await sleep(UNLOCK);
+    await p.evaluate('document.getElementById("same-seed").click()');
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    assert.equal(await p.evaluate('game.run.seed'), 7);
+    await p.evaluate('while (!game.run.dead) game.step(game.run)');
+    await p.until('game.phase === "result"');
+    await sleep(UNLOCK);
+    await p.key('Enter');
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    assert.notEqual(await p.evaluate('game.run.seed'), 7);
+    log('Seed sama dan Enter untuk ulang bekerja');
+    assert.ok(Number(await p.evaluate('localStorage.getItem("deadlane.best")')) > 0);
+    assert.deepEqual(await p.evaluate('Object.keys(localStorage)'), ['deadlane.best']);
+  },
+
+  async 'jeda, pointercancel, blur, tab tersembunyi 10 dtk'(p, log) {
+    await p.goto(`${URL}&seed=3`);
+    await p.tap(195, 520);
+    await p.until('game.run.tick > 5');
+    await p.touch('touchStart', 195, 500);
+    await p.touch('touchMove', 185, 500);
+    await p.touch('touchCancel');
+    await p.touch('touchStart', 100, 500);
+    await p.touch('touchEnd');
+    await sleep(100);
+    assert.equal(await p.evaluate('game.run.lane'), 1);
+    await p.touch('touchStart', 195, 500);
+    for (const x of [150, 100, 50, 10]) await p.touch('touchMove', x, 500);
+    await p.touch('touchEnd');
+    await sleep(100);
+    assert.equal(await p.evaluate('game.run.lane'), 0);
+    await p.swipe('right');
+    await sleep(100);
+    assert.equal(await p.evaluate('game.run.lane'), 1);
+    log('pointercancel tidak memicu aksi; satu usapan panjang = satu aksi');
+
+    const { real, show } = await hide(p);
+    const tick = await p.evaluate('game.run.tick');
+    await p.evaluate(`(() => { let from = 0; const watch = now => {
+      if (!from && game.loop.countdown > 0) from = now;
+      if (game.run.tick > ${tick}) window.__resumed = [Math.round(now - from), game.run.tick - ${tick}]; else requestAnimationFrame(watch); };
+      requestAnimationFrame(watch); })()`);
+    await sleep(10000);
+    assert.equal(await p.evaluate('game.run.tick'), tick);
+    await show();
+    await p.until('game.loop.countdown > 0', 3000);
+    await sleep(700);
+    assert.equal(await p.evaluate('game.run.tick'), tick);
+    await p.until('!!window.__resumed', 8000);
+    const [waited, jump] = await p.evaluate('window.__resumed');
+    assert.ok(waited > 2500 && jump < 20, `hitung mundur ${waited} ms, lompatan ${jump} langkah`);
+    log(`T12: 10 dtk tersembunyi (${real ? 'tab lain di depan, document.hidden asli' : 'peristiwa visibilitychange tiruan'}), simulasi diam di langkah ${tick}, lanjut setelah ${waited} ms, lompatan ${jump} langkah`);
+
+    // Nobody is steering here, so keep the run alive for the focus check.
+    await p.evaluate('game.run.immune = 99999');
+    assert.equal(await p.evaluate('game.phase'), 'run');
+    await p.evaluate('window.dispatchEvent(new Event("blur"))');
+    assert.equal(await p.evaluate('game.loop.paused'), true);
+    await p.tap(195, 500);
+    await p.until('game.loop.countdown > 0', 1000);
+    await still(p, '10-hitung-mundur');
+    log('kehilangan fokus menjeda; ketukan melanjutkan dengan hitung mundur');
+  },
+
+  async 'horde tidak menutupi jalur; HUD terpadat; draw call dan segitiga'(p, log) {
+    await p.goto(`${URL}&seed=5`);
+    await begin(p);
+    const visible = [];
+    for (const [width, height] of [[390, 844], [360, 640], [412, 915], [320, 568], [768, 1024], [1280, 720]]) {
+      await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+      for (const level of [0, 1, 2]) {
+        await p.evaluate(`game.run.hordeLevel = ${level}; game.run.immune = 99999; game.run.z = 30; game.run.door.z = 1e9; game.run.obstacles = []`);
+        // Highest point of the horde on screen, against the bottom edge (-1) and the ground just ahead of the player.
+        const [top, ahead, sides] = await p.evaluate(`(async () => {
+          for (let i = 0; i < 240; i++) { game.run.immune = 99999; game.step(game.run); }
+          await ${FRAMES};
+          const cam = game.view.camera, V = cam.position.constructor, y = (x, h, z) => new V(x, h, z).project(cam).y;
+          let top = -Infinity;
+          game.view.scene.traverse(o => {
+            if (!o.isInstancedMesh || ![0xc3cda4, 0x5f6b4c].includes(o.material.color.getHex())) return;
+            for (let i = 0; i < o.count; i++) {
+              const m = cam.matrix.clone(); o.getMatrixAt(i, m);
+              for (const a of [-.5, .5]) for (const b of [-.5, .5]) for (const c of [-.5, .5]) top = Math.max(top, new V(a, b, c).applyMatrix4(m).project(cam).y);
+            }
+          });
+          const reach = -cam.position.y / Math.tan(cam.fov * Math.PI / 360 + Math.atan(1 / 3)) + cam.position.z;
+          return [top, y(0, 0, -1), Math.abs(new V(2.4, 0, Math.min(0, reach)).project(cam).x)]; })()`);
+        assert.ok(top < ahead && sides <= 1, `${width}x${height} tingkat ${level}: horde sampai ${top}, jalur di depan mulai ${ahead}, tepi ${sides}`);
+        assert.equal(top > -1, level > 0, `${width}x${height} tingkat ${level}: horde ${level ? 'harus' : 'tidak boleh'} terlihat (${top})`);
+      }
+      // Share of the player's blue pixels left once the horde (level 2) is drawn over them, standing and sliding in each lane.
+      const seen = await p.evaluate(`(() => {
+        const r = game.run, { view } = game, horde = [], c = document.createElement('canvas'), el = view.renderer.domElement;
+        view.scene.traverse(o => { if (o.isInstancedMesh && [0xc3cda4, 0x5f6b4c].includes(o.material.color.getHex())) horde.push(o); });
+        c.width = el.width; c.height = el.height;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        const blue = shown => { for (const o of horde) o.visible = shown; view.draw(r, 0, 0); g.drawImage(el, 0, 0); let n = 0; const d = g.getImageData(0, 0, c.width, c.height).data;
+          for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 150 && d[i + 2] > d[i] + 60) n++; return n; };
+        const out = [];
+        for (const lane of [0, 1, 2]) for (const slide of [0, 15]) {
+          r.lane = r.x = lane;
+          for (let i = 0; i < 90; i++) { r.immune = 9; game.step(r); }
+          let worst = 1; // over one running cycle
+          for (let i = 0; i < 8; i++) { for (let k = 0; k < 5; k++) game.step(r); r.immune = 0; r.slide = slide; const all = blue(false); worst = Math.min(worst, all > 500 ? blue(true) / all : 0); }
+          out.push(+worst.toFixed(3));
+        }
+        r.lane = r.x = 1; r.slide = 0; r.immune = 99999;
+        return out; })()`);
+      assert.ok(Math.min(...seen) >= 0.85, `${width}x${height}: badan pemain terlihat ${seen}`);
+      visible.push(Math.min(...seen));
+      if (width === 360 || width === 1280) await p.shot(`${SHOTS}/11-horde-${width}x${height}.png`);
+    }
+    log(`horde tingkat 2: paling sedikit ${Math.round(100 * Math.min(...visible))}% badan pemain terlihat, berdiri dan slide, 3 jalur x 6 ukuran layar`);
+    log('horde 3D: di luar layar pada tingkat 0, terlihat pada 1 dan 2, tidak pernah menutupi jalur di depan pemain; 6 ukuran layar x 3 tingkat');
+    // Crowded HUD: three relics, a fourth on its way, five-digit coins, three bounties, a floor-8 door.
+    for (const [width, height] of [[360, 640], [390, 844], [320, 568], [412, 915], [360, 800]]) {
+      const size = `${width}x${height}`, keep = width === 390 || size === '360x640';
+      await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+      await p.evaluate(`game.run.tick += 300; game.loop.frame = () => {}; Object.assign(game.run, { relics: ['bait', 'heart', 'pouch'], hordeLevel: 2, stumbledThisFloor: true, immune: 0, chain: 123, shield: true,
+        coins: 12345, room: 0, payout: null, noisyTick: -1e9, speed: 15.6, rewardRelic: 'shoes', rewardBounty: 150, rewardZ: game.run.z + 20,
+        bounties: { safe: 45, treasure: 150, cursed: 120 }, door: { z: game.run.z + 3 * 15.6 - 0.1, order: ['safe', 'treasure', 'cursed'], relic: 'shoes' } })`);
+      const layout = `(() => {
+        const box = id => document.getElementById(id).getBoundingClientRect(), V = game.view.camera.position.constructor, c = box('view');
+        const y = z => c.top + (1 - new V(0, 0, z).project(game.view.camera).y) / 2 * c.height;
+        const out = [], cards = box('doors'), hud = box('hud');
+        if (cards.height && cards.bottom > y(-3 * 15.6)) out.push(\`kartu sampai \${cards.bottom}, garis pintu di \${y(-3 * 15.6)}\`);
+        if (cards.height && hud.bottom > cards.top) out.push(\`HUD sampai \${hud.bottom}, kartu mulai \${cards.top}\`);
+        const toast = box('toast');
+        if (Math.max(hud.bottom, toast.bottom) > y(-55)) out.push('HUD atau toast menutupi jalur');
+        if (toast.height && !cards.height && toast.top < hud.bottom) out.push('toast menimpa HUD');
+        for (const el of document.querySelectorAll('#coins, #reward, #mult, #noisy, #doors div')) if (el.scrollWidth > el.clientWidth + 1) out.push('terpotong: ' + (el.id || el.className) + ' ' + el.innerText);
+        if (box('noisy').width && box('noisy').left < hud.left - 0.5) out.push('kabar melewati tepi HUD');
+        return out; })()`;
+      await sleep(250);
+      assert.deepEqual(await p.evaluate(layout), [], size);
+      if (keep) await p.shot(`${SHOTS}/12-pintu-hadiah-${size}.png`);
+      // The loop stays frozen; one step by hand reaches each moment, however slow the debugger is.
+      await p.evaluate('game.run.obstacles = []; game.run.rewardZ = game.run.z; game.step(game.run)');
+      await sleep(400);
+      assert.equal(await p.evaluate('document.getElementById("reward").innerText'), '+150 ×4 ×2 = 1200');
+      assert.deepEqual(await p.evaluate(layout), [], `${size} saat dibayar`);
+      if (keep) await p.shot(`${SHOTS}/13-dibayar-${size}.png`);
+      await p.evaluate('game.run.payout = null; game.run.hordeLevel = 1; game.run.door.order = ["treasure", "treasure", "treasure"]; game.run.door.z = game.run.z; game.step(game.run)');
+      await sleep(400);
+      assert.equal(await p.evaluate('document.getElementById("noisy").innerText'), 'Berisik! Koin kini ×4');
+      assert.ok(await p.evaluate('document.getElementById("toast").innerText.includes("Sepatu Licin")'));
+      assert.deepEqual(await p.evaluate(layout), [], `${size} saat berisik`);
+      if (keep) await p.shot(`${SHOTS}/17-berisik-${size}.png`);
+      // Longest news over cards, with all four relics and four digits lost.
+      for (const [bait, expected] of [[false, 'Tersandung! Horde menempel · −9999 koin'], [true, 'Umpan terpakai! Ruang depan padat · −9999 koin']]) {
+        await p.evaluate(`Object.assign(game.run, { relics: ['bait', 'heart', 'pouch', 'shoes'], stumbledThisFloor: ${!bait}, hordeLevel: 1, coins: 99990, immune: 0, coinItems: [], speed: 15.6, chain: 123, shield: false,
+          bounties: { safe: 45, treasure: 150, cursed: 120 }, door: { z: game.run.z + 3 * 15.6 - 0.1, order: ['safe', 'treasure', 'cursed'], relic: null },
+          obstacles: [{ lane: game.run.x, z: game.run.z + 0.2, kind: 'W', hit: false }] }); game.step(game.run)`);
+        await sleep(400);
+        assert.equal(await p.evaluate('document.getElementById("noisy").innerText'), expected);
+        assert.ok(await p.evaluate('!document.getElementById("doors").hidden'));
+        await p.evaluate('game.run.shield = true, 0');
+        await p.evaluate(FRAMES);
+        assert.deepEqual(await p.evaluate(layout), [], `${size} kabar "${expected}"`);
+        if (keep || width === 320) await p.shot(`${SHOTS}/18-kabar-${bait ? 'umpan' : 'tersandung'}-${size}.png`);
+      }
+    }
+    log('HUD terpadat, kartu berhadiah, pembayaran dan peringatan Harta muat pada 5 ukuran layar tanpa menutupi jalur');
+    await p.evaluate('document.getElementById("result").hidden = true');
+    // Worst case: a treasure room with a door in view.
+    const [calls, triangles] = await p.evaluate(`(async () => {
+      delete game.loop.frame; game.run.immune = 99999;
+      game.run.floor = 5; game.run.room = 12; game.run.door = { z: game.run.z, order: ['treasure', 'treasure', 'treasure'], relic: null };
+      let worst = [0, 0];
+      const end = performance.now() + 6000;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        game.run.immune = 99999;
+        if (game.run.door.z > game.run.z + 1000) break;
+        // Horde at the back, shield on and breaking, a zombie in flight, dust: every mesh at once.
+        if (game.run.roomType === 'treasure') {
+          game.run.door.z = game.run.z + 25; game.run.hordeLevel = 2; game.run.slide = 20; game.run.shield = game.run.tick % 20 < 10;
+          const zombie = game.run.obstacles.find(o => o.kind === 'Z'); if (zombie) zombie.smashed = game.run.tick;
+        }
+        const r = game.view.renderer.info.render;
+        worst = [Math.max(worst[0], r.calls), Math.max(worst[1], r.triangles)];
+      }
+      return worst; })()`);
+    assert.ok(calls <= 60 && triangles <= 50000);
+    log(`terberat yang terlihat: ${calls} draw call, ${triangles} segitiga (anggaran 60 / 50.000)`);
+  },
+
+  async 'pesan: tersandung dekat pintu, koin jatuh, relic lalu lantai baru'(p, log) {
+    await p.goto(`${URL}&seed=3`);
+    await begin(p, true);
+    await p.evaluate(VISIBLE);
+    // Steps by hand, two per frame, and notes for how many steps each message was visible in total.
+    const play = (setup, n) => p.evaluate(`(async () => {
+      const r = game.run, wall = z => ({ lane: r.x, z, kind: 'W', hit: false }), from = r.tick, room = r.room, seen = {};
+      Object.assign(r, { immune: 0, coinItems: [], obstacles: [], rewardZ: Infinity, payout: null, noisyTick: -1e9 }, (${setup})(r, wall));
+      for (let i = 0; i < ${n}; i += 2) {
+        game.step(r); game.step(r);
+        if (r.room !== room) r.obstacles = [];
+        await ${FRAMES};
+        for (const id of ['noisy', 'toast']) { const t = __see(id); if (t) { const m = seen[t] ??= { id, first: r.tick - from, steps: 0, afterDoor: 0 }; m.steps += 2; m.last = r.tick - from; if (r.room !== room) m.afterDoor += 2; } }
+      }
+      return { seen, coins: r.coins, cards: !document.getElementById('doors').hidden }; })()`);
+    const door = seconds => `door: { z: r.z + ${seconds} * r.speed, order: ['safe', 'safe', 'safe'], relic: null }`;
+    const news = 'Tersandung! Horde dekat · −118 koin';
+    for (const seconds of [2.9, 1.45]) {
+      const r = await play(`(r, wall) => ({ relics: ['pouch'], coins: 1180, hordeLevel: 0, obstacles: [wall(r.z + 0.2)], ${door(seconds)} })`, 240);
+      assert.equal(r.coins, 1062);
+      assert.ok(r.seen[news], `kabar saat kartu tampil: ${JSON.stringify(r.seen)}`);
+      const m = r.seen[news];
+      assert.ok(m.first <= 6 && m.steps >= 90 && m.steps === m.last - m.first + 2 && m.afterDoor <= 6, JSON.stringify(m));
+      log(`tersandung ${seconds} dtk sebelum pintu: "${news}" terlihat mulai langkah ${m.first} selama ${m.steps} langkah, ${m.afterDoor} langkah lewat garis`);
+    }
+    await p.evaluate(`Object.assign(game.run, { relics: ['pouch'], coins: 1180, hordeLevel: 0, immune: 0, obstacles: [{ lane: game.run.x, z: game.run.z + 0.2, kind: 'W', hit: false }], door: { z: game.run.z + 2.5 * game.run.speed, order: ['treasure', 'safe', 'cursed'], relic: 'shoes' } }); game.step(game.run)`);
+    await sleep(400);
+    await p.shot(`${SHOTS}/19-tersandung-saat-kartu.png`);
+    // A relic in the last room of a floor: its text waits for the cards, is not lost to "Lantai 2" or to a stumble.
+    const setup = `(r, wall) => { setTimeout(() => { r.immune = 0; r.hordeLevel = 0; r.obstacles = [wall(r.z + 1)]; }, 5000); return { relics: ['pouch'], coins: 0, hordeLevel: 0, room: 2, floor: 1, rewardZ: r.z, rewardRelic: 'shoes', ${door(1.4)} }; }`;
+    const { seen } = await play(setup.replace('return {', 'r.obstacles = []; return {'), 230);
+    await p.shot(`${SHOTS}/20-relic-setelah-lantai.png`);
+    const rest = (await play('(r, wall) => ({ door: { z: Infinity, order: [], relic: null }, hordeLevel: 0, obstacles: [wall(r.z + 0.2)] })', 340)).seen;
+    const total = start => { let n = 0; for (const s of [seen, rest]) for (const [t, m] of Object.entries(s)) if (t.includes(start)) n += m.steps; return n; };
+    const [relic, floor] = [total('Sepatu Licin'), total('Lantai 2')];
+    assert.ok(Math.abs(relic - 270) <= 6 && Math.abs(floor - 132) <= 6, `relic ${relic}, lantai ${floor}`);
+    assert.equal(seen['Lantai 2. Lebih cepat.'], undefined);
+    log(`penjelasan relic terlihat ${relic} langkah (270) walau lantai berganti dan tersandung, lalu "Lantai 2" ${floor} langkah (132)`);
+    await p.evaluate(`Object.assign(game.run, { rewardZ: game.run.z, rewardRelic: 'bait', immune: 0, hordeLevel: 0, obstacles: [{ lane: game.run.x, z: game.run.z + 0.2, kind: 'W', hit: false }] }); game.step(game.run)`);
+    await p.evaluate(FRAMES);
+    assert.ok(await p.evaluate('__see("toast").includes("Umpan") && __see("noisy").includes("Tersandung")'));
+    await p.evaluate('delete game.loop.frame, 0');
+    await finish(p, 1);
+    await sleep(UNLOCK);
+    await p.tap(195, 180);
+    await p.until('game.phase === "run" && game.run.tick > 0');
+    assert.deepEqual(await p.evaluate('[__see("toast"), __see("noisy")]'), ['', '']);
+    log('tidak ada pesan terbawa ke run berikutnya');
+  },
+
+  async 'kartu menulis akibat sebenarnya; debu slide'(p, log) {
+    await p.goto(`${URL}&seed=3`);
+    await begin(p, true);
+    for (const [level, relics, safe, treasure] of [[0, [], 'tetap', 'maju'], [1, [], 'mundur', 'maju'], [2, [], 'mundur', 'tetap'], [1, ['heart'], 'tetap', 'maju'], [2, ['heart'], 'mundur', 'tetap']]) {
+      await p.evaluate(`Object.assign(game.run, { hordeLevel: ${level}, relics: ${JSON.stringify(relics)}, obstacles: [], door: { z: game.run.z + 2.5 * game.run.speed, order: ['safe', 'treasure', 'cursed'], relic: null } }), 0`);
+      await p.evaluate(FRAMES);
+      assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#doors small")].map(e => e.innerText)'), [`Horde ${safe}`, `Banyak koin, horde ${treasure}`, 'Gelap'], `tingkat ${level} ${relics}`);
+      if (level === 1 && relics.length) { await sleep(300); await p.shot(`${SHOTS}/21-aman-jantung-takut.png`); }
+    }
+    log('teks kartu cocok untuk tingkat 0-2, dengan dan tanpa Jantung Takut');
+    const dust = `(() => { let n = -1; game.view.scene.traverse(o => { if (o.isInstancedMesh && o.material.color.getHex() === 0xa9a290) n = o.count; }); return n; })()`;
+    await p.evaluate('game.run.door.z = 1e9, 0');
+    await p.evaluate(FRAMES);
+    assert.equal(await p.evaluate(dust), 0);
+    await p.evaluate('for (const a of [["down"], [], [], [], [], [], [], []]) game.step(game.run, a)');
+    await p.evaluate(FRAMES);
+    assert.ok(await p.evaluate(dust) > 0);
+    await p.shot(`${SHOTS}/22-debu-slide.png`);
+    log('debu hanya ada selama slide');
+  },
+
+  async 'mendatar: penutup, usapan di sisi layar, layar pendek'(p, log) {
+    await size(p, 844, 390);
+    await p.goto(`${URL}&seed=3`);
+    await p.tap(422, 200);
+    await p.key('Enter');
+    await sleep(150);
+    assert.equal(await p.evaluate('game.phase'), 'title', 'ponsel mendatar tidak memulai run');
+    await size(p, 390, 844);
+    await p.until('document.getElementById("rotate").hidden');
+    await begin(p);
+    await size(p, 844, 390);
+    await p.until('game.loop.paused', 2000);
+    const tick = await p.evaluate('game.run.tick');
+    await p.tap(422, 200);
+    await p.key('Enter');
+    await p.evaluate('window.dispatchEvent(new Event("focus"))');
+    await sleep(300);
+    assert.deepEqual(await p.evaluate('[game.loop.paused, game.run.tick, document.getElementById("rotate").checkVisibility()]'), [true, tick, true]);
+    await p.shot(`${SHOTS}/23-putar-ponsel.png`);
+    await size(p, 390, 844);
+    await p.until('game.loop.countdown > 2', 2000);
+    assert.equal(await p.evaluate('game.run.tick'), tick);
+    log('ponsel mendatar menjeda; ketukan, Enter dan fokus tidak melanjutkan; tegak = hitung mundur 3 dtk');
+    await size(p, 1024, 768);
+    await p.goto(`${URL}&seed=3`);
+    await p.tap(512, 400);
+    await p.until('game.run.tick > 0');
+    for (const [x, dx, lane] of [[60, 40, 2], [960, -40, 1]]) {
+      await p.touch('touchStart', x, 300);
+      await p.touch('touchMove', x + dx, 300);
+      await p.touch('touchEnd');
+      await p.until(`game.run.lane === ${lane}`, 500);
+    }
+    assert.equal(await p.evaluate('getComputedStyle(document.documentElement).touchAction'), 'none');
+    log('tablet: usapan di kedua sisi layar diterima');
+    await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await size(p, 844, 300, false);
+    await p.goto(`${URL}&seed=3`);
+    const reach = id => p.evaluate(`(() => { const s = document.getElementById('${id}'), kids = [...s.children].filter(e => e.offsetParent), top = s.getBoundingClientRect().top;
+      s.scrollTop = 0; const first = kids[0].getBoundingClientRect().top - top;
+      s.scrollTop = 1e6; const last = s.getBoundingClientRect().bottom - kids.at(-1).getBoundingClientRect().bottom;
+      s.scrollTop = 0; return [first >= 0, last >= 0, kids.every(e => e.getBoundingClientRect().height > 10)]; })()`);
+    assert.deepEqual(await reach('title'), [true, true, true]);
+    await p.key('Enter');
+    await p.until('game.run.tick > 0');
+    await p.evaluate('game.run.choices = Array.from({ length: 12 }, (_, i) => ({ type: ["safe", "treasure", "cursed"][i % 3], hordeBefore: i % 3 })), 0');
+    await finish(p, 5);
+    assert.deepEqual(await reach('result'), [true, true, true]);
+    log('layar pendek 844x300: judul, hasil, dan 12 pintu bisa dijangkau');
+  },
+
+  async 'gambar WebGL hilang menjeda run'(p, log) {
+    await p.goto(`${URL}&seed=3`);
+    await begin(p);
+    await p.evaluate('window.__x = game.view.renderer.getContext().getExtension("WEBGL_lose_context"); __x.loseContext(), 0');
+    await p.until('game.loop.paused', 1000);
+    const tick = await p.evaluate('game.run.tick');
+    await p.tap(195, 520);
+    await p.evaluate('window.dispatchEvent(new Event("focus"))');
+    await sleep(300);
+    assert.deepEqual(await p.evaluate('[game.loop.paused, game.run.tick]'), [true, tick]);
+    await p.evaluate('__x.restoreContext(), 0');
+    await p.until('game.loop.countdown > 0', 2000);
+    await p.until(`game.run.tick > ${tick}`, 5000);
+    p.problems.splice(0, Infinity, ...p.problems.filter(x => !/context.?lost/i.test(x))); // the browser reports the loss we caused
+    log(`dijeda di langkah ${tick}, ketukan dan fokus tidak melanjutkan, pulih dengan hitung mundur`);
+  },
+
+  async 'layar hasil: kunci 0,8 dtk dan seretan'(p, log) {
+    await p.goto(`${URL}&seed=3`);
+    await p.tap(195, 520);
+    await p.until('game.run.tick > 5');
+    await p.evaluate(`window.__left = 0; window.__clicks = []; (() => { let at = 0; addEventListener('click', () => { if (at && !__left) __clicks.push(performance.now() - at); }, true);
+      const f = now => { if (!at && game.phase === 'result') at = now; if (at && game.phase === 'run') __left = now - at; else requestAnimationFrame(f); }; f(0); })()`);
+    await p.evaluate('game.run.dead = true');
+    // Tapping and Enter without pause, as when the run ended mid-tap.
+    while (!(await p.evaluate('__left'))) { await p.tap(195, 180); await p.key('Enter'); }
+    const kept = Math.round(await p.evaluate('__left'));
+    // Counted in clicks, not in time: a stalled debugger may send the next tap late.
+    const clicks = await p.evaluate('__clicks');
+    assert.ok(kept >= 780, `hasil bertahan ${kept} ms`);
+    assert.ok(clicks.filter(t => t > 850).length <= 1, `ketukan pertama setelah kunci terbuka memulai run: ${clicks.map(Math.round)}`);
+    const [opacity, phase] = await p.evaluate(`new Promise(ok => { game.run.dead = true; const f = () => { if (game.phase !== 'result') return requestAnimationFrame(f);
+      const seen = +getComputedStyle(document.getElementById('again')).opacity; document.getElementById('same-seed').click(); ok([seen, game.phase]); }; f(); })`);
+    assert.ok(opacity < 1, 'kunci terlihat');
+    assert.equal(phase, 'result', '"Seed sama" juga terkunci');
+    await sleep(UNLOCK);
+    assert.equal(await p.evaluate('+getComputedStyle(document.getElementById("again")).opacity'), 1);
+    await p.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    const mouse = (type, x, y) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const drag = async to => { await mouse('mousePressed', 120, 180); await mouse('mouseMoved', to, 180); await mouse('mouseReleased', to, 180); await sleep(150); };
+    await drag(200);
+    assert.equal(await p.evaluate('game.phase'), 'result', 'seretan bukan ketukan');
+    await drag(125);
+    assert.equal(await p.evaluate('game.phase'), 'run');
+    log(`ketukan dan Enter beruntun: hasil bertahan ${kept} ms; seretan 80 px diabaikan, klik biasa memulai`);
+  },
+
+  async 'penyimpanan: rekor, opsi tenang, seed kosong'(p, log) {
+    const play = async (coins, fresh = true) => {
+      if (fresh) { await p.goto(`${URL}&seed=3`); await p.tap(195, 520); } else { await sleep(UNLOCK); await p.tap(195, 180); }
+      await p.until('game.phase === "run"');
+      await finish(p, coins);
+      return p.evaluate('document.getElementById("result-best").innerText');
+    };
+    await p.goto(`${URL}&seed=3`);
+    for (const [stored, text] of [['Infinity', 'Rekor baru!'], ['1e400', 'Rekor baru!'], ['12.7', 'Rekor baru!'], ['99999999999999999999999', 'Rekor baru!'], ['-50', 'Rekor baru!'], ['abc', 'Rekor baru!'], ['7', 'Rekor: 7']]) {
+      await p.evaluate(`localStorage.setItem('deadlane.best', '${stored}')`);
+      assert.equal(await play(5), text, stored);
+      assert.equal(await p.evaluate('localStorage.getItem("deadlane.best")'), text === 'Rekor baru!' ? '5' : stored);
+    }
+    for (const q of ['&seed=', '&seed=%20']) { await p.goto(URL + q); assert.notEqual(await p.evaluate('game.run.seed'), 0, q); }
+    log('7 nilai rekor rusak atau benar terbaca tepat; seed kosong menjadi acak');
+
+    const stored = () => p.evaluate('[localStorage.getItem("deadlane.best"), localStorage.getItem("deadlane.cut")]');
+    /** Starts a frozen run with this many coins against this record. */
+    const runWith = async (best, coins) => {
+      await p.goto(`${URL}&seed=3`);
+      await p.evaluate(`localStorage.setItem('deadlane.best', '${best}')`);
+      await p.goto(`${URL}&seed=3`); // the game reads the record when it opens
+      await begin(p, true);
+      await p.evaluate(`game.run.coins = ${coins}, 0`);
+    };
+    await runWith(5, 12);
+    await p.goto(`${URL}&seed=3`);
+    assert.deepEqual(await stored(), ['12', null], 'muat ulang dengan koin di atas rekor');
+    await runWith(12, 3);
+    await p.goto(`${URL}&seed=3`);
+    assert.deepEqual(await stored(), ['12', null], 'muat ulang dengan koin di bawah rekor');
+    for (const bad of ['Infinity', '12.7', '99999999999999999999999', '-50', 'abc']) {
+      await p.evaluate(`localStorage.setItem('deadlane.cut', '${bad}')`);
+      await p.goto(`${URL}&seed=3`);
+      assert.deepEqual(await stored(), ['12', null], `koin sementara rusak: ${bad}`);
+    }
+    await runWith(12, 40);
+    assert.equal(await p.evaluate(`new Promise(ok => { game.run.dead = true; const watch = () => { if (game.phase !== 'dying') return requestAnimationFrame(watch);
+      window.dispatchEvent(new Event('pagehide')); ok(localStorage.getItem('deadlane.cut')); }; watch(); })`), '40', 'ditutup saat fase dying');
+    log('muat ulang di tengah run: koin 12 mengalahkan rekor 5, koin 3 tidak mengubah rekor 12, 5 nilai rusak diabaikan, kunci sementara hilang; fase dying ikut tersimpan');
+
+    for (const [end, text, best] of [[20, 'Rekor baru!', '20'], [10, 'Rekor: 12', '12']]) {
+      await runWith(12, 30);
+      const { show } = await hide(p);
+      assert.deepEqual(await stored(), ['12', '30'], 'tersimpan saat tersembunyi');
+      await show();
+      await finish(p, end);
+      assert.equal(await p.evaluate('document.getElementById("result-best").innerText'), text, 'teks setelah kembali');
+      assert.deepEqual(await stored(), [best, null], 'hanya hasil akhir yang berlaku');
+    }
+    log('rekor 12, tersembunyi dengan 30 koin, kembali: mati dengan 20 = "Rekor baru!" 20; mati dengan 10 = rekor tetap 12');
+    await p.goto(`${URL}&seed=3`);
+
+    assert.equal(await p.evaluate('localStorage.getItem("deadlane.calm")'), null, 'tidak ditulis sebelum diubah');
+    const box = await p.evaluate('(() => { const r = document.getElementById("calm").getBoundingClientRect(); return [r.x + 11, r.y + 11]; })()');
+    await p.tap(...box);
+    await p.until('localStorage.getItem("deadlane.calm") === "1"', 1000);
+    await p.goto(`${URL}&seed=3`);
+    assert.equal(await p.evaluate('document.getElementById("calm").checked'), true, 'pilihan diingat');
+    await begin(p, true);
+    await p.evaluate(`Object.assign(game.run, { immune: 0, obstacles: [{ lane: game.run.x, z: game.run.z + 0.2, kind: 'W', hit: false }] }); game.step(game.run);
+      game.run.door = { z: game.run.z, order: ['treasure', 'treasure', 'treasure'], relic: null }; game.step(game.run)`);
+    await p.evaluate(FRAMES);
+    assert.deepEqual(await p.evaluate('[game.run.hordeLevel, document.querySelectorAll(".pulse").length, game.view.camera.position.x]'), [2, 0, 0]);
+    await p.tap(...box);
+    await p.evaluate('document.getElementById("calm").click()');
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.goto(`${URL}&seed=3`);
+    assert.equal(await p.evaluate('document.getElementById("calm").checked'), false, 'pilihan pemain mengalahkan sistem');
+    await p.evaluate('localStorage.removeItem("deadlane.calm")');
+    await p.goto(`${URL}&seed=3`);
+    assert.equal(await p.evaluate('document.getElementById("calm").checked'), true, 'tanpa pilihan, ikut sistem');
+    log('opsi tenang: tanpa kilat dan guncangan karena tersandung dan Harta, pilihan diingat');
+
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } })` });
+    const texts = [await play(8), await play(2, false), await play(9, false)];
+    assert.deepEqual(texts, ['Rekor baru!', 'Rekor: 8', 'Rekor baru!']);
+    await p.evaluate('document.getElementById("calm").click()');
+    await p.goto(`${URL}&seed=3`);
+    await begin(p, true);
+    await (await hide(p)).show();
+    await p.evaluate('window.dispatchEvent(new Event("pagehide"))');
+    await p.goto(`${URL}&seed=3`);
+    assert.deepEqual(p.problems, [], 'tersembunyi dan muat ulang saat penyimpanan diblokir');
+    log(`localStorage diblokir, tersembunyi dan muat ulang di tengah run tanpa galat, koin 8, 2, 9: ${texts.join(' | ')}`);
+  },
+};
+
+const only = process.argv.slice(2);
+setTimeout(() => { console.log('GAGAL: melewati batas 540 dtk'); process.exit(1); }, 540000).unref();
+const queue = Object.entries(scenarios).filter(([n]) => !only.length || only.some(o => n.startsWith(o))), results = [];
+const playOne = async ([name, play]) => {
+  const lines = [];
+  const p = await openPhone();
+  let ok = true;
+  try {
+    await play(p, line => lines.push(`  - ${line}`));
+    assert.deepEqual(p.problems, [], 'console bersih');
+    lines.push('  - console: 0 galat, 0 peringatan');
+  } catch (e) {
+    ok = false;
+    lines.push(`  ! ${e.message}`, ...p.problems.map(x => `  ! console: ${x}`));
+    await p.shot(`${SHOTS}/gagal-${name.slice(0, 5)}.png`).catch(() => {});
+  } finally { await p.close(); }
+  console.log(`${ok ? 'LULUS' : 'GAGAL'} ${name}\n${lines.join('\n')}`);
+  results.push(ok);
+};
+// Two Chromes at a time; more of them stall each other.
+await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await playOne(queue.shift()); }));
+await server.close();
+process.exit(results.every(Boolean) ? 0 : 1);
