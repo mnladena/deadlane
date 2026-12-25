@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, hordeAfter, makeDoor, step, type Action, type ObstacleKind, type Relic, type Run } from '../src/sim.ts';
+import { createRun, hordeAfter, lessonCue, lessonWaits, makeDoor, step, type Action, type ObstacleKind, type Relic, type Run } from '../src/sim.ts';
 import { Loop } from '../src/loop.ts';
 import { mulberry32 } from '../src/dungeon.ts';
 import { doorInfo } from '../src/hud.ts';
@@ -488,7 +488,7 @@ test('R11 mati sebelum titik bayar menghanguskan nilai rantai', () => {
   assert.deepEqual([s.dead, s.coins, s.payout], [true, 0, null]);
 });
 
-test('R11 rantai putus karena terlewat, tersandung, dan Aman; bertahan melewati Harta, Terkutuk, lantai baru', () => {
+test('R11 rantai putus karena terlewat dan tersandung; bertahan melewati semua pintu dan lantai baru', () => {
   const missed = empty();
   chain(missed, 6);
   obstacleIn(missed, 3, 'Z', 0);
@@ -511,10 +511,11 @@ test('R11 rantai putus karena terlewat, tersandung, dan Aman; bertahan melewati 
   s.obstacles = [];
   chain(s, 1);
   assert.equal(s.rewardBounty, 4 + s.choices.at(-1)!.bounty, 'hantaman berikutnya meneruskan rantai');
-  assert.match(doorInfo(s, 'safe'), /, rantai putus$/);
+  s.hordeLevel = 1;
+  assert.equal(doorInfo(s, 'safe'), 'Horde mundur');
+  s.events = [];
   throughDoor(s, 'safe');
-  assert.equal(s.chain, 0);
-  assert.doesNotMatch(doorInfo(s, 'safe'), /rantai/);
+  assert.deepEqual([s.chain, s.events.includes('broken')], [4, false]);
 });
 
 test('R12 perisai: didapat di rantai 10, maksimal satu, menahan tersandung di tingkat 2', () => {
@@ -559,9 +560,69 @@ test('R13 horde menyusul mulai lantai 4, dan kartu menulis yang benar-benar terj
       assert.equal(promised, s.hordeLevel, label);
       const word = s.hordeLevel < level ? 'mundur' : s.hordeLevel > level ? 'maju' : 'tetap';
       assert.equal(card.includes(`horde ${word}`), type !== 'cursed' || word !== 'tetap', `${label}: ${card}`);
-      assert.equal(card.includes('rantai putus'), s.chain === 0, label);
+      assert.ok(s.chain === 2 && !card.includes('rantai'), label);
       assert.equal(s.events.includes('closing'), s.hordeLevel > byDoor, label);
       assert.deepEqual([s.dead, s.coins, s.immune], [false, 50, 0]);
       assert.equal(s.rows.filter(r => r.includes('Z')).length, TUNING.zombies[s.hordeLevel], label);
     }
+});
+
+/** Steps the way main.ts does: not at all while the lesson waits. `inputs` maps a frame to its actions. */
+function lesson(inputs: Record<number, Action[]>, done = (s: Run) => s.z >= 40) {
+  const s = createRun(5, true);
+  let waited = 0;
+  for (let f = 0; f < 600 && !done(s); f++) {
+    const actions = inputs[f] ?? [];
+    if (lessonWaits(s, actions)) waited++; else step(s, actions);
+  }
+  return { s, waited };
+}
+
+test('R14 letak dan waktu pelajaran; seed yang sama memberi ruangan, pintu, dan zombie yang sama', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const a = createRun(seed), b = createRun(seed, true), shift = TUNING.lessonRun * b.speed;
+    assert.equal(a.lessonZ, null);
+    assert.deepEqual(b.obstacles.filter(o => o.z <= shift).map(o => [o.lane, o.z, o.kind]), [0, 1, 2].map(lane => [lane, 30, 'Z']));
+    assert.equal(b.firstRowZ, shift + TUNING.doorAfter * b.speed);
+    // The first room, then three more behind doors of every type.
+    for (const type of [null, 'treasure', 'cursed', 'safe'] as const) {
+      if (type) for (const s of [a, b]) {
+        s.obstacles = [];
+        s.lane = s.x = s.door.order.indexOf(type);
+        s.z = s.door.z;
+        step(s);
+        assert.equal(s.roomType, type);
+      }
+      assert.deepEqual(b.rows, a.rows);
+      assert.deepEqual([b.door.order, b.door.relic], [a.door.order, a.door.relic]);
+      const from = (s: Run) => s.obstacles.filter(o => o.z >= s.firstRowZ).map(o => `${o.lane}${o.kind}${(o.z - s.firstRowZ).toFixed(6)}`);
+      assert.deepEqual(from(b), from(a));
+    }
+  }
+  const s = createRun(5, true);
+  while (!lessonCue(s)) step(s);
+  assert.ok(Math.abs(s.tick * STEP - 2) < 0.02, `tulisan muncul pada ${s.tick * STEP}`);
+  while (!lessonWaits(s)) step(s);
+  assert.ok(Math.abs(s.tick * STEP - 2.65) < 0.02, `waktu berhenti pada ${s.tick * STEP}`);
+  assert.ok(lessonCue(s) && lessonWaits(s, ['left']) && !lessonWaits(s, ['up']) && !lessonWaits(s, ['down']));
+  const none = createRun(5);
+  while (none.room === 0 && !none.dead) { assert.ok(!lessonCue(none) && !lessonWaits(none)); step(none); }
+});
+
+test('R14 pelajaran tidak bisa gagal: lompat atau slide kapan pun, dari tiap jalur, rantai 1 dan tetap 1', () => {
+  for (const press of ['up', 'down'] as Action[]) for (const move of [[], ['left'], ['right']] as Action[][])
+    for (let at = 0; at <= 220; at++) for (const moveAt of [10, at, at + 4]) {
+      const inputs: Record<number, Action[]> = { [at]: [press], 300: [press] };
+      inputs[moveAt] = [...move, ...(inputs[moveAt] ?? [])];
+      const { s } = lesson(inputs), label = `${press} ${move} pada ${at}, pindah pada ${moveAt}`;
+      assert.ok(s.z >= 40, label);
+      assert.deepEqual([s.chain, s.events.filter(e => e === 'smash').length, s.hordeLevel, s.immune, s.events.includes('broken')], [1, 1, 0, 0, false], label);
+    }
+  // On time means no wait at all; not pressing, or landing before the row, means waiting for the next press.
+  for (const press of ['up', 'down'] as Action[]) {
+    for (const at of [155, 159]) assert.equal(lesson({ [at]: [press] }).waited, 0, `${press} pada ${at}`);
+    assert.ok(lesson({ 135: [press], 400: [press] }).waited > 200, `${press} terlalu awal`);
+  }
+  const idle = lesson({});
+  assert.ok(idle.waited > 400 && idle.s.chain === 0 && idle.s.hordeLevel === 0 && idle.s.z < 30 - TUNING.hitDepth);
 });

@@ -48,6 +48,8 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 .icon{width:44px;height:44px;fill:currentColor}
 
 #toast{position:absolute;inset:auto 24px calc(50% + 38cqw);text-align:center;background:#000c;border-radius:10px;padding:8px 12px;font-weight:600;z-index:3}
+/* Above the zombies at every distance the lesson shows it. */
+#lesson{position:absolute;inset:auto 0 calc(50% + 43cqw);text-align:center;font-size:44px;font-weight:800;line-height:1;text-shadow:0 2px 6px #000}
 #hud i{font-style:normal}
 @container (max-height:700px){#toast{left:8px;right:8px;padding:3px 6px;font-size:12px}#hud i{display:none}#relics span{font-size:15px}#doors{top:96px}#doors .icon{width:24px;height:24px}#doors em{font-size:20px}#doors div{padding:2px}#doors strong{font-size:15px}#doors small,#doors b{font-size:11px}}
 #pause{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:800;text-align:center;background:#0008}
@@ -76,11 +78,17 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 .screen{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:20px;text-align:center;background:#080910d9;cursor:pointer;overflow:auto;touch-action:pan-y}
 .screen>*{flex-shrink:0}
 .screen h1{margin:0;font-size:44px}.screen p{margin:0}
+/* One line on every phone. */
+.screen .touch{font-size:min(16px,4.2cqw)}.screen .keys{font-size:min(16px,3.4cqw)}
+@media (pointer:coarse){.keys{display:none}}
+@media not (pointer:coarse){.touch{display:none}}
 .screen button{font:inherit;color:#fff;background:#2b3048;border:1px solid #6d7596;border-radius:10px;padding:12px 18px;min-height:48px}
 .screen #go,.screen #again{font-size:22px;font-weight:800;color:#10131c;background:#fff;width:min(280px,90%);min-height:64px}
 #result button{animation:unlock .8s ease-in}
 @keyframes unlock{from{opacity:0}}
 #calm-label{display:flex;align-items:center;gap:8px;min-height:44px}
+/* Keeps the button where it was when the text above it was longer. */
+#title{padding-top:150px}
 #calm-label input{width:22px;height:22px}
 #result-coins{font-size:60px;font-weight:800;line-height:1;color:var(--treasure)}
 #result-doors{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-height:20cqh;overflow:auto;touch-action:pan-y}
@@ -117,11 +125,12 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
   </div>
   <div id="doors" hidden></div>
   <div id="toast" role="status" hidden></div>
+  <div id="lesson" role="status" hidden>↑ Lompat!</div>
   <div id="pause" hidden></div>
   <div id="title" class="screen">
     <h1>Deadlane</h1>
-    <p>Geser kiri/kanan pindah jalur, atas lompat, bawah slide.<br>Di desktop: panah atau WASD.</p>
-    <p>Lompat atau slide menembus zombie untuk menghantamnya. Rantai panjang memperbesar hadiah di ujung ruangan. Horde makin dekat, koin makin mahal, tetapi tersandung saat horde menempel berarti mati.</p>
+    <p class="touch">Geser untuk pindah jalur, lompat, dan slide.</p>
+    <p class="keys">Panah atau WASD untuk pindah jalur, lompat, dan slide.</p>
     <button id="go" autofocus>Lari</button>
     <label id="calm-label"><input type="checkbox" id="calm"> Tanpa guncangan dan kilat</label>
   </div>

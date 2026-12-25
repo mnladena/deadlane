@@ -1,5 +1,5 @@
 // Every DOM read and write of the interface. Elements are fixed in index.html.
-import { hordeAfter, type DoorChoice, type GameEvent, type Relic, type Run } from './sim.ts';
+import { hordeAfter, lessonCue, type DoorChoice, type GameEvent, type Relic, type Run } from './sim.ts';
 import type { RoomType } from './dungeon.ts';
 import { STEP, TUNING as T, steps } from './tuning.ts';
 
@@ -17,7 +17,7 @@ export function doorInfo(s: Run, type: RoomType) {
   const horde = `horde ${change < 0 ? 'mundur' : change > 0 ? 'maju' : 'tetap'}`;
   if (type === 'cursed') return change ? `Gelap, ${horde}` : 'Gelap';
   if (type === 'treasure') return `Banyak koin, ${horde}`;
-  return `H${horde.slice(1)}${s.chain ? ', rantai putus' : ''}`;
+  return `H${horde.slice(1)}`;
 }
 /** How long a payout and a horde warning stay on screen, in simulation steps. */
 const NOTICE = steps(2.5);
@@ -47,6 +47,9 @@ export function clearMessages() {
   shieldExplained = false;
   $('toast').hidden = true;
 }
+const CLING = 'Horde menempel. Tersandung sekarang berarti mati.';
+/** Goes first in the queue, and drawHud drops it once it is no longer true. */
+export function explainCling() { explanations.unshift({ text: CLING, left: steps(3.5) }); }
 function tell(text: string, s: Run, leaked = 0) {
   news = { text: leaked ? `${text} · −${leaked} koin` : text, from: s.tick, until: s.tick + NOTICE };
 }
@@ -77,6 +80,7 @@ export function drawHud(s: Run, paused: string, countdown: number) {
   const near = !s.dead && s.door.z - s.z <= T.doorSight * s.speed;
   $('doors').hidden = !near;
   if (!$('toast').hidden && (explanations[0].left -= s.tick - lastTick) <= 0) explanations.shift();
+  if (s.hordeLevel < 2) explanations = explanations.filter(e => e.text !== CLING);
   lastTick = s.tick;
   $('toast').hidden = near || s.dead || !explanations.length;
   if (explanations.length) write('toast', explanations[0].text);
@@ -89,6 +93,7 @@ export function drawHud(s: Run, paused: string, countdown: number) {
     }).join(''), true);
     [...$('doors').children].forEach((el, lane) => el.classList.toggle('on', lane === Math.round(s.x)));
   }
+  $('lesson').hidden = !lessonCue(s);
   $('pause').hidden = !paused && countdown === 0;
   write('pause', paused || String(Math.ceil(countdown)));
 }

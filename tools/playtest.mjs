@@ -99,7 +99,172 @@ async function autopilot(p, log, send, doorTypes, done, hooks = () => {}, everyZ
   } finally { await p.evaluate('delete game.loop.frame, 0'); }
 }
 
+/** The lesson on one screen size, played with real swipes on the real clock. */
+const lessonPlay = (width, height) => async (p, log) => {
+  await size(p, width, height);
+  const state = () => p.evaluate(`(() => { const r = game.run; return { z: r.z, tick: r.tick, lane: r.lane, air: r.air, slide: r.slide, chain: r.chain, horde: r.hordeLevel, lessonZ: r.lessonZ, prompt: __see('lesson'), seed: r.seed }; })()`);
+  const open = async (query = '', clear = true) => {
+    if (clear) await p.evaluate('localStorage.clear()').catch(() => {});
+    await p.goto(URL + query);
+    await p.evaluate(VISIBLE);
+  };
+  const go = async () => { await p.tap(width / 2, height - 30); await p.until('game.phase === "run"'); };
+  /** Waits until the simulation has stood still for `ms` of real time. */
+  const frozen = async (ms = 400) => {
+    await p.until('game.run.lessonZ - game.run.z <= 3.5');
+    for (;;) { const a = await state(); await sleep(ms); const b = await state(); if (a.tick === b.tick) return b; }
+  };
+  const taught = async label => {
+    await p.until('game.run.z > 32', 5000);
+    const s = await state();
+    assert.deepEqual([s.chain, s.horde, s.prompt], [1, 0, ''], label);
+  };
+  const untaught = async label => {
+    assert.equal((await state()).lessonZ, null, label);
+    await go();
+    const seen = await p.evaluate(`new Promise(ok => { let seen = false; const f = () => { seen ||= !!__see('lesson'); game.run.z > 14 ? ok(seen) : requestAnimationFrame(f); }; f(); })`);
+    assert.equal(seen, false, label);
+  };
+  const again = async () => {
+    await finish(p, 5);
+    await sleep(UNLOCK);
+    const at = await p.evaluate('(() => { const b = document.getElementById("again").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()');
+    await p.evaluate('window.__old = game.run, 0');
+    await p.tap(...at);
+    await p.until('game.phase === "run" && game.run !== window.__old');
+  };
+
+  await p.goto(`${URL}&seed=5`);
+  await open();
+  const title = await p.evaluate(`(() => { const e = [...document.querySelectorAll('#title p')].filter(e => e.checkVisibility()); const r = e[0].getBoundingClientRect(); return [e.map(e => e.innerText), r.height < 30, r.left >= 0 && r.right <= innerWidth]; })()`);
+  assert.deepEqual(title, [['Geser untuk pindah jalur, lompat, dan slide.'], true, true]);
+  await p.shot(`${SHOTS}/50-judul-${width}.png`);
+
+  // Stands still for five seconds, then swipes up. The page stops itself just after the smash for the picture.
+  await go();
+  assert.equal((await state()).prompt, '');
+  await p.until(`__see('lesson')`);
+  await still(p, `51-tulisan-${width}`);
+  let a = await frozen(), b;
+  await sleep(5000);
+  b = await state();
+  assert.deepEqual([b.tick, b.prompt, b.chain], [a.tick, '↑ Lompat!', 0]);
+  assert.ok(30 - b.z > 3.3 && 30 - b.z <= 3.5, `berhenti ${30 - b.z} m di depan`);
+  await p.shot(`${SHOTS}/52-berhenti-${width}.png`);
+  await p.evaluate(`(() => { const l = game.loop, f = Object.getPrototypeOf(l).frame; l.frame = (dt, step) => { if (!game.run.obstacles.some(o => o.smashed !== undefined && game.run.tick - o.smashed >= 8)) f.call(l, dt, step); }; })()`);
+  await p.swipe('up');
+  await p.until('game.run.chain === 1');
+  await sleep(300);
+  await p.shot(`${SHOTS}/53-dihantam-${width}.png`);
+  await p.evaluate('delete game.loop.frame, 0');
+  await taught('diam lalu lompat');
+  log(`diam 5 dtk: langkah tetap ${a.tick}, ${(30 - b.z).toFixed(2)} m di depan baris; geser ke atas menghantam`);
+  assert.equal(await p.evaluate('localStorage.getItem("deadlane.smashed")'), '1');
+  await again();
+  assert.equal((await state()).lessonZ, null, 'Lari lagi');
+  await open('', false);
+  await untaught('muat ulang');
+  log('"Lari lagi" dan muat ulang: tanpa pelajaran');
+
+  await open();
+  await go();
+  await p.until('game.run.z >= 22.5');
+  await p.swipe('up');
+  a = await frozen();
+  assert.ok(a.air <= 1 && a.chain === 0 && a.prompt, 'melompat terlalu awal');
+  await p.swipe('down');
+  await taught('terlalu awal lalu slide');
+  log(`melompat terlalu awal: mendarat dan menunggu ${(30 - a.z).toFixed(2)} m di depan; slide menghantam`);
+
+  for (const [dir, press] of [['left', 'down'], ['right', 'up'], ['', 'down']]) {
+    await open();
+    await go();
+    if (dir) await p.swipe(dir);
+    await p.until('game.run.z >= 25.6');
+    await p.swipe(press);
+    await p.until('game.run.chain === 1');
+    const s = await state();
+    assert.equal(s.lane, { left: 0, right: 2, '': 1 }[dir]);
+    await taught(`${dir} lalu ${press}`);
+  }
+  log('slide dari tengah; pindah ke kiri lalu slide; pindah ke kanan lalu lompat: rantai 1');
+
+  await p.evaluate(`localStorage.setItem('deadlane.best', '77')`);
+  for (const query of ['&baru', '&baru&seed=5', '&baru']) {
+    await open(query, false);
+    assert.equal((await state()).lessonZ, 30, query);
+    assert.equal(await p.evaluate('localStorage.getItem("deadlane.best")'), '77');
+  }
+  await go();
+  await frozen();
+  await p.swipe('left');
+  await sleep(200);
+  await p.swipe('up');
+  await taught('pindah jalur saat berhenti');
+  await again();
+  assert.equal((await state()).lessonZ, null, 'Lari lagi pada ?baru');
+  await open('&seed=5');
+  await untaught('?seed=5');
+  log('?baru dan ?baru&seed=5 memunculkannya lagi, rekor tetap; ?seed=5 tanpa pelajaran');
+
+  // Leaves while time stands still: another tab, then a lost focus.
+  await open();
+  await go();
+  a = await frozen();
+  const away = await hide(p);
+  assert.equal(await p.evaluate('game.loop.paused'), true);
+  await sleep(1000);
+  await away.show();
+  await p.swipe('up'); // resumes at most: the countdown takes no input
+  await p.until('!game.loop.paused && game.loop.countdown === 0', 6000);
+  b = await frozen();
+  assert.deepEqual([b.tick, b.chain, !!b.prompt], [a.tick, 0, true]);
+  await p.evaluate('window.dispatchEvent(new Event("blur"))');
+  await p.until('__see("pause").includes("Jeda")', 1000);
+  await p.shot(`${SHOTS}/54-jeda-${width}.png`);
+  await p.tap(width / 2, height - 30);
+  await p.until('!game.loop.paused && game.loop.countdown === 0', 6000);
+  assert.equal((await frozen()).tick, a.tick);
+  await p.swipe('up');
+  await taught('sesudah jeda');
+  log(`pindah tab (${away.real ? 'sungguhan' : 'ditiru'}) dan jeda saat waktu berhenti: tetap menunggu, lalu menghantam`);
+
+  // The explanation of a clinging horde: once per device, and gone once it is no longer true.
+  const cling = 'Horde menempel. Tersandung sekarang berarti mati.';
+  const level = n => p.evaluate(`Object.assign(game.run, { hordeLevel: ${n}, immune: 1e6 }), 0`);
+  await level(2);
+  await p.until(`__see('toast') === '${cling}'`, 1000);
+  await still(p, `55-menempel-${width}`);
+  await level(1);
+  await p.until(`__see('toast') !== '${cling}'`, 1000);
+  await level(2);
+  await sleep(300);
+  assert.notEqual(await p.evaluate(`__see('toast')`), cling, 'sekali saja');
+  for (const [query, shown] of [['&seed=5', false], ['&baru&seed=5', true]]) {
+    await open(query, false);
+    await go();
+    await level(2);
+    await sleep(300);
+    assert.equal(await p.evaluate(`__see('toast')`) === cling, shown, query);
+  }
+  log('penjelasan horde menempel: sekali per perangkat, hilang saat horde mundur, diulang ?baru');
+
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } })` });
+  await open('', false);
+  await go();
+  await frozen();
+  await p.swipe('up');
+  await taught('penyimpanan diblokir');
+  await again();
+  assert.equal((await state()).lessonZ, null);
+  await open('', false);
+  assert.equal((await state()).lessonZ, 30);
+  log('penyimpanan diblokir: diingat selama halaman terbuka, muncul lagi setelah muat ulang');
+};
+
 const scenarios = {
+  'pelajaran 390x844': lessonPlay(390, 844),
+  'pelajaran 320x568': lessonPlay(320, 568),
   async 'hantam: lompat, slide, terlewat, tabrak berdiri, perisai, opsi tenang'(p, log) {
     await p.goto(`${URL}&seed=12`);
     await p.tap(195, 520);
@@ -194,7 +359,7 @@ const scenarios = {
       }
       await stage('45-gelap', '{ roomType: "cursed", hordeLevel: 1 }');
       await stage('46-kartu-aman-rantai', '{ hordeLevel: 1, chain: 12, shield: true, bounties: { safe: 15, treasure: 30, cursed: 0 } }', "r.obstacles = []; r.room = 8; r.floor = 3; r.door = { z: r.z + 24, order: ['safe', 'treasure', 'cursed'], relic: 'pouch' }");
-      assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#doors small")].map(e => e.innerText)'), ['Horde tetap, rantai putus', 'Banyak koin, horde maju', 'Gelap, horde maju']);
+      assert.deepEqual(await p.evaluate('[...document.querySelectorAll("#doors small")].map(e => e.innerText)'), ['Horde tetap', 'Banyak koin, horde maju', 'Gelap, horde maju']);
       await p.evaluate('game.run.door = { z: game.run.z, order: ["cursed", "cursed", "cursed"], relic: null }, game.step(game.run)');
       await p.evaluate(FRAMES);
       assert.deepEqual(await p.evaluate('[__see("noisy"), game.run.hordeLevel, game.run.floor]'), ['Horde menyusul!', 2, 4]);
@@ -319,7 +484,7 @@ const scenarios = {
     assert.notEqual(await p.evaluate('game.run.seed'), 7);
     log('Seed sama dan Enter untuk ulang bekerja');
     assert.ok(Number(await p.evaluate('localStorage.getItem("deadlane.best")')) > 0);
-    assert.deepEqual(await p.evaluate('Object.keys(localStorage)'), ['deadlane.best']);
+    assert.deepEqual(await p.evaluate('Object.keys(localStorage).sort()'), ['deadlane.best', 'deadlane.cling', 'deadlane.smashed']);
   },
 
   async 'jeda, pointercancel, blur, tab tersembunyi 10 dtk'(p, log) {

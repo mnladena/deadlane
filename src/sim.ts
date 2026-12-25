@@ -10,7 +10,7 @@ export type GameEvent = 'jump' | 'slide' | 'coin' | 'stumble' | 'baited' | 'reli
   | 'smash' | 'broken' | 'shield' | 'shatter' | 'closing';
 
 export interface Coin { lane: number; z: number }
-/** `hit` means done with: touched, or a zombie left behind. `smashed` is the tick a zombie was knocked away. */
+/** `hit` means done with: touched, or a zombie left behind or beside a smashed one. `smashed` is the tick a zombie was knocked away. */
 export interface Obstacle { lane: number; z: number; kind: ObstacleKind; hit: boolean; smashed?: number }
 /** `relic` is what the cursed door shows; null once every relic is owned. */
 export interface Door { z: number; order: RoomType[]; relic: Relic | null }
@@ -35,12 +35,15 @@ export interface Run {
   leaked: number;
   /** Zombies smashed in a row, the best of the run, and the length of the chain that broke last. */
   chain: number; bestChain: number; lostChain: number; shield: boolean;
+  /** Where the lesson's row of zombies stands; null in a run without the lesson. */
+  lessonZ: number | null;
   mapRand: Rand; doorRand: Rand; zombieRand: Rand;
   /** Appended by step(), drained by whoever presents the game. */
   events: GameEvent[];
 }
 
-export function createRun(seed: number): Run {
+/** `lesson` puts a row of three zombies before the first room, which is otherwise the same: no random number is used. */
+export function createRun(seed: number, lesson = false): Run {
   const s: Run = {
     seed, tick: 0, z: 0, speed: 0, dead: false,
     lane: 1, x: 1, air: 0, slide: 0, jumpBuffered: false, immune: 0,
@@ -49,12 +52,29 @@ export function createRun(seed: number): Run {
     bounties: { safe: 0, treasure: 0, cursed: 0 }, payZ: 0, rewardZ: Infinity, rewardBounty: 0, rewardRelic: null,
     payout: null, noisyTick: -Infinity, door: { z: 0, order: [], relic: null }, choices: [],
     relics: [], stumbledThisFloor: false, baitDebt: false, leaked: 0,
-    chain: 0, bestChain: 0, lostChain: 0, shield: false,
+    chain: 0, bestChain: 0, lostChain: 0, shield: false, lessonZ: null,
     mapRand: mulberry32(seed), doorRand: mulberry32(seed ^ 0x5bd1e995), zombieRand: mulberry32(seed ^ 0x2c1b3c6d), events: [],
   };
+  if (lesson) s.z = s.lessonZ = T.lessonRun * speedFor(s.floor);
   enterRoom(s, 'safe');
+  if (lesson) for (const lane of [0, 1, 2]) s.obstacles.push({ lane, z: s.z, kind: 'Z', hit: false });
+  s.z = 0;
   return s;
 }
+
+/** Metres to the lesson's row, or Infinity once it is smashed or when there is none. */
+const lessonAhead = (s: Run) => s.lessonZ === null || s.chain || s.z >= s.lessonZ ? Infinity : s.lessonZ - s.z;
+
+/** True while the lesson must not go on: the row is close and the player neither jumps nor slides. Skip step() then. */
+export function lessonWaits(s: Run, actions: readonly Action[] = []) {
+  const ahead = lessonAhead(s);
+  // A jump or slide that ends on the very step that touches the row would come too late.
+  const spare = ahead - s.speed * STEP < T.hitDepth ? 1 : 0;
+  return ahead <= T.lessonStop * s.speed && Math.max(s.air, s.slide) <= spare && !s.jumpBuffered
+    && !actions.some(a => a === 'up' || a === 'down');
+}
+
+export const lessonCue = (s: Run) => lessonWaits(s) || (lessonAhead(s) <= T.lessonCue * s.speed && !s.air && !s.slide);
 
 export const has = (s: Run, r: Relic) => s.relics.includes(r);
 
@@ -151,7 +171,8 @@ function smash(s: Run) {
     if (o.kind !== 'Z' || o.hit) continue;
     if (o.z <= s.z - T.hitDepth) { o.hit = true; breakChain(s); continue; }
     if (o.z - s.z >= T.hitDepth || Math.abs(o.lane - s.x) >= T.laneReach || !clears(s, 'Z')) continue;
-    o.hit = true;
+    // One smash settles the whole row.
+    for (const other of s.obstacles) if (other.kind === 'Z' && other.z === o.z) other.hit = true;
     o.smashed = s.tick;
     s.bestChain = Math.max(s.bestChain, ++s.chain);
     s.rewardBounty += Math.min(s.chain, T.chainCap);
@@ -238,7 +259,6 @@ function progress(s: Run) {
   s.bounties[type] = 0;
   s.choices.push({ room: s.room, floor, order: s.door.order, type, relic, bounty, hordeBefore });
   s.hordeLevel = horde;
-  if (type === 'safe') breakChain(s);
   if (byDoor > hordeBefore) { s.noisyTick = s.tick; s.events.push('noisy'); }
   if (horde > byDoor) s.events.push('closing');
   enterRoom(s, type, relic, bounty);

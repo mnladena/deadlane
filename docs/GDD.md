@@ -1,6 +1,36 @@
-# Deadlane (judul kerja), GDD v0.3
+# Deadlane (judul kerja), GDD v0.3.1
 
 Status: CP2 selesai, 2026-12-25. Pemilik menilai v0.3 sudah seru, setelah dua kali menilai versi sebelumnya membosankan. Baru satu orang yang menilai; syarat 3 penguji untuk lulus ke CP3 belum terpenuhi. Semua angka adalah nilai awal untuk diuji.
+
+## Perubahan v0.3.1
+
+| Perubahan | Alasan |
+|---|---|
+| Run pertama dibuka dengan pelajaran menghantam (R14) | Menghantam zombie adalah aksi terbaik, tetapi hanya dijelaskan di teks judul. Bot yang selalu menghindar mendapat koin 2,5 sampai 5,6 kali lebih sedikit |
+| Satu hantaman cukup untuk satu baris (R11) | Dua zombie lain di baris pelajaran tidak boleh memutus rantai. Ruangan biasa berisi paling banyak satu zombie per baris, jadi tidak berubah |
+| Pintu Aman tidak memutus rantai (R11) | Aman sudah dibayar dengan pengali yang turun dan koin yang lebih sedikit |
+| Teks judul satu baris; arti horde yang menempel dijelaskan saat pertama kali terjadi | Paragraf panjang tidak dibaca |
+
+### Hasil bot v0.3.1 (2026-12-25)
+
+Bot dan cara yang sama dengan v0.3 (seed yang sama, tanpa pelajaran), 1.500 run per strategi untuk pemula (salah 6%), menengah (3%), dan mahir (1%). Angka sesudah ± adalah galat baku, lalu lama run median. Dua strategi baru: "Aman saat terdesak" memilih Aman hanya bila horde menempel dan tidak ada perisai; "Sering menunggu di Aman" memilih Aman setiap kali horde tidak jauh. Tabel ini mengukur aturan, bukan bukti bahwa permainannya seru.
+
+| Rata-rata koin per run | Pemula | Menengah | Mahir |
+|---|---|---|---|
+| Pintu dicampur | 924 ± 28 (1,3 mnt) | 3.428 ± 74 (2,1 mnt) | 22.082 ± 518 (5,0 mnt) |
+| Aman saat terdesak | 922 ± 28 (1,3 mnt) | 3.464 ± 76 (2,1 mnt) | 21.945 ± 499 (5,2 mnt) |
+| Sering menunggu di Aman | 720 ± 16 (1,9 mnt) | 2.499 ± 48 (2,8 mnt) | 16.597 ± 353 (8,8 mnt) |
+| Tidak pernah Aman | 776 ± 28 (1,0 mnt) | 2.836 ± 67 (1,7 mnt) | 15.452 ± 357 (3,8 mnt) |
+| Tidak pernah Harta | 669 ± 16 (1,4 mnt) | 2.292 ± 46 (2,7 mnt) | 14.371 ± 309 (7,0 mnt) |
+| Tidak pernah Terkutuk | 621 ± 15 (0,9 mnt) | 1.702 ± 34 (1,8 mnt) | 8.138 ± 185 (4,7 mnt) |
+| Hanya Terkutuk | 541 ± 18 (1,0 mnt) | 1.845 ± 45 (2,2 mnt) | 11.401 ± 273 (4,4 mnt) |
+| Hanya Harta | 600 ± 17 (0,7 mnt) | 1.670 ± 35 (1,4 mnt) | 7.600 ± 167 (3,5 mnt) |
+| Hanya Aman | 427 ± 7 (2,2 mnt) | 1.296 ± 27 (4,0 mnt) | **24.096 ± 624 (44 mnt)** |
+
+- **Masalah terbuka:** untuk mahir, "Hanya Aman" menjadi rata-rata tertinggi, 9% di atas pintu dicampur (selisih 2.014 ± 811). Koin mediannya setara (16.141 dan 16.293), tetapi butuh 44 menit, bukan 5: 364 koin per menit, bukan 3.478. Rantai yang tidak putus memberi perisai terus-menerus, sehingga bot jarang mati. Belum ada aturan yang ditambahkan untuk ini.
+- Untuk pemula dan menengah, "Hanya Aman" menghasilkan 46% dan 37% dari strategi terbaik, dan sering menunggu di Aman 78% dan 72%. Sering menunggu juga kalah untuk mahir (75% dari pintu dicampur).
+- Mencampur pintu dan memakai Aman saat terdesak setara di ketiga tingkat. Tanpa Aman, hasilnya turun 16%, 17%, dan 30%.
+- Bot biasa berhenti di 200 ruangan. Batas itu memotong 807 dari 1.500 run mahir "Hanya Aman", 24 "Sering menunggu", dan 6 "Tidak pernah Harta", jadi run itu diulang tanpa batas. Dengan batas, "Hanya Aman" tampak hanya 10.939.
 
 ## Perubahan v0.3
 
@@ -17,7 +47,7 @@ Lari dan lompatnya sudah enak, tetapi permainannya membosankan. Dua revisi pintu
 
 ### Hasil bot v0.3 (2026-12-25)
 
-Bot yang sesekali salah memainkan simulasi game langsung: 1.500 run per strategi untuk pemula (salah 6%) dan menengah (3%), 300 run untuk mahir (1%). Angka sesudah ± adalah galat baku. Skrip botnya tidak disimpan di repo. Tabel ini mengukur aturan, bukan bukti bahwa permainannya seru.
+Bot yang sesekali salah memainkan simulasi game langsung: 1.500 run per strategi untuk pemula (salah 6%) dan menengah (3%), 300 run untuk mahir (1%). Angka sesudah ± adalah galat baku. Skrip botnya tidak disimpan di repo. Run dihentikan di 200 ruangan; tanpa batas itu "Hanya Aman" mahir 3.403 ± 177. Tabel ini mengukur aturan, bukan bukti bahwa permainannya seru.
 
 | Rata-rata koin per run | Pemula | Menengah | Mahir |
 |---|---|---|---|
@@ -99,9 +129,10 @@ Mulai (langsung lari) → ruangan → pilih pintu sambil lari → ruangan → �
 | R9 Ulang | Ketuk di layar hasil | State baru, seed baru | Lari dalam ≤1 dtk | Ketukan dan Enter diabaikan 0,8 dtk pertama; tombol muncul perlahan selama itu. Seretan ≥24 px bukan ketukan. Tombol "seed sama" tersedia untuk uji |
 
 | R10 Zombie | Badan mengenai sel `Z` | Di udara atau slide: zombie dihantam. Berdiri: tersandung biasa, R4/R5 berlaku penuh | Zombie terpental, jeda gambar 50 ms, sentakan kecil, suara | Satu zombie dihitung sekali. Bisa dihantam saat kebal |
-| R11 Rantai | Tiap hantaman | `chain` +1 dan `min(chain, 10)` masuk ke hadiah ruangan ini (`rewardBounty`) | `+N` di dekat pemain, "Rantai N", nada naik sampai 10 | Dibayar di titik bayar: dikali pengali dan Kantong Bocor, hangus jika mati lebih dulu. Rantai kembali 0 saat satu zombie terlewat, saat tersandung, atau saat masuk pintu Aman. Pintu lain dan lantai baru tidak memutusnya |
+| R11 Rantai | Tiap hantaman | `chain` +1 dan `min(chain, 10)` masuk ke hadiah ruangan ini (`rewardBounty`) | `+N` di dekat pemain, "Rantai N", nada naik sampai 10 | Dibayar di titik bayar: dikali pengali dan Kantong Bocor, hangus jika mati lebih dulu. Rantai kembali 0 saat satu zombie terlewat atau saat tersandung. Pintu apa pun dan lantai baru tidak memutusnya. Cukup satu hantaman per baris: zombie lain di baris itu tidak dihitung terlewat dan tidak bisa ditabrak lagi |
 | R12 Perisai | Rantai 10, 20, … | Mendapat satu perisai, maksimal satu | Selubung putih di badan, ikon di baris relic | Tersandung berikutnya hanya memecahkannya: horde tetap, tidak mati di tingkat 2, koin tidak jatuh, Umpan Daging tidak terpakai, kebal 1,0 dtk. Rantai tetap putus |
 | R13 Horde menyusul | Masuk lantai 4 dan setiap lantai sesudahnya | `hordeLevel` +1, maksimum 2, setelah efek pintunya | "Horde menyusul!" | Seperti Harta berisik: bukan tersandung dan tidak pernah mematikan. Aman dari tingkat 1 berakhir di tingkat 1 |
+| R14 Pelajaran | Run dimulai dan pemain di perangkat ini belum pernah menghantam zombie | 3 dtk jalan kosong, satu baris zombie di ketiga jalur, jeda `doorAfter`, lalu ruangan pertama seperti biasa | "↑ Lompat!" besar mulai 1 dtk sebelum baris itu, hilang selama pemain melompat atau slide | Lihat Pelajaran |
 
 Urutan dalam satu langkah simulasi: input → gerak → koin → hantaman → tabrakan → titik bayar → pintu/lantai.
 
@@ -135,6 +166,14 @@ Jika semua relic sudah dimiliki, pintu Terkutuk hanya memberi hadiah pintunya.
 - Letaknya di satu jalur lolos acak, supaya rantai sempurna selalu mungkin: sel kosong dulu, lalu menggantikan `L`/`H` di jalur itu, lalu koin. Paling banyak satu zombie per baris.
 - Zombie pertama di tiap run berdiri di jalur tengah pada baris kosong pertama, supaya pemain baru langsung mencobanya.
 - Baris berintangan dan koin di tabel pintu dihitung sebelum zombie dipasang.
+
+### Pelajaran
+
+- **Tidak bisa gagal.** Bila baris itu tinggal 0,35 dtk atau kurang dan pemain di tanah tanpa slide, waktu berhenti sampai pemain melompat atau slide, juga bila ia melompat terlalu awal lalu mendarat di depan baris itu. Langkah simulasi tidak dijalankan, seperti jeda hantaman; `step` tidak punya aturan khusus. Pindah jalur saat waktu berhenti diabaikan. Lompatan yang tepat waktu tidak merasakan jeda.
+- Hantamannya biasa: rantai 1, dan nilainya masuk ke hadiah ruangan pertama.
+- Pelajaran tidak memakai angka acak. Seed yang sama menghasilkan ruangan, pintu, dan zombie yang sama, hanya 30 m lebih jauh.
+- Setelah satu hantaman di perangkat ini, pelajaran tidak muncul lagi.
+- Alamat dengan `?seed=` tidak memakai pelajaran. Alamat dengan `?baru` dibuka sebagai pemain baru setiap kali, juga bersama `?seed=`: pelajaran dan penjelasan horde menempel diulang, rekor tetap.
 
 ### Relic
 
@@ -191,9 +230,10 @@ o  W  .
 - **Hantaman:** zombie berputar ke atas-samping dan hilang dalam 0,6 dtk, dengan delapan pecahan kecil, jeda gambar 50 ms, dan sentakan kamera kecil. Jeda hanya memakai jam dinding: langkah simulasi berikutnya mulai lebih lambat, hasilnya sama.
 - **Horde:** tujuh zombie 3D berlari di belakang pemain. Tingkat 0 di luar layar; tingkat 1 kepala dan lengan tampak di tepi bawah; tingkat 2 tepat di belakang pemain, dua yang terdekat mengapit kiri dan kanannya supaya badan pemain tetap terlihat. Maju cepat, tertinggal pelan. Tidak pernah menutupi jalur di depan pemain. Ditambah suara. Tangan menutup layar hanya saat mati.
 - **Perisai:** selubung putih tembus pandang di badan; saat pecah, delapan pecahan putih, suara, dan kabar.
-- **Kartu pintu:** ikon, nama, efek, relic, dan hadiah besar berwarna koin bila lebih dari 0. Efek dihitung dari keadaan saat itu dengan aturan yang sama dengan pintunya: "Horde mundur", "Horde tetap", atau "Horde maju"; Harta didahului "Banyak koin,". Terkutuk selalu "Gelap", ditambah akibat hordenya bila R13 mengubahnya. Aman ditambah "rantai putus" bila `chain` lebih dari 0.
+- **Kartu pintu:** ikon, nama, efek, relic, dan hadiah besar berwarna koin bila lebih dari 0. Efek dihitung dari keadaan saat itu dengan aturan yang sama dengan pintunya: "Horde mundur", "Horde tetap", atau "Horde maju"; Harta didahului "Banyak koin,". Terkutuk selalu "Gelap", ditambah akibat hordenya bila R13 mengubahnya.
 - **Kabar kejadian** (tersandung, umpan terpakai, koin jatuh dalam angka, "Rantai putus" bila rantainya ≥5, "Perisai pecah!", "Horde menyusul!"): pil merah di baris kedua HUD, juga saat kartu tampil, 2,5 dtk. Garis pintu mengakhirinya, tetapi tidak sebelum 1,5 dtk.
-- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, lantai baru 2,2 dtk): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat.
+- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, lantai baru 2,2 dtk): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
+- **Layar judul:** satu baris petunjuk sesuai alatnya: "Geser untuk pindah jalur, lompat, dan slide." di layar sentuh, "Panah atau WASD untuk pindah jalur, lompat, dan slide." di desktop.
 - **Titik bayar:** garis terang melintang di tiga jalur. HUD menulis apa yang menunggu (`Di ujung: +30`), lalu hitungannya di samping angka koin (`+30 ×4 = 120`) dengan suara.
 - **Harta berisik:** saat horde benar-benar naik, horde menyerbu mendekat dan HUD menulis pengali barunya.
 - **HUD:** koin, pengali, lantai, ikon relic. Tingkat horde juga ditulis sebagai angka pengali, tidak hanya warna. "Rantai N" menggantikan tulisan jarak horde selama `chain` lebih dari 0. Layar hasil menulis rantai terpanjang.
@@ -206,7 +246,7 @@ o  W  .
 
 - TypeScript, Three.js, Vite. Tanpa physics engine dan tanpa server.
 - Simulasi langkah tetap 1/60 dtk, terpisah dari rendering, input, dan penyimpanan.
-- Simpan di `localStorage` hanya skor terbaik (`deadlane.best`), opsi tenang (`deadlane.calm`, ditulis saat pemain mengubahnya; tanpa itu ikut `prefers-reduced-motion`), dan koin run yang halamannya tersembunyi atau ditutup (`deadlane.cut`). Koin itu menjadi rekor saat game dibuka lagi jika lebih besar, lalu kuncinya dihapus; jika run berlanjut sampai mati, hanya hasil akhirnya yang berlaku. Skor yang bukan bilangan bulat aman atau negatif dianggap 0. Bila penyimpanan diblokir, rekor sesi tetap diingat.
+- Simpan di `localStorage` hanya skor terbaik (`deadlane.best`), sudah pernah menghantam (`deadlane.smashed`), sudah membaca penjelasan horde menempel (`deadlane.cling`), opsi tenang (`deadlane.calm`, ditulis saat pemain mengubahnya; tanpa itu ikut `prefers-reduced-motion`), dan koin run yang halamannya tersembunyi atau ditutup (`deadlane.cut`). Koin itu menjadi rekor saat game dibuka lagi jika lebih besar, lalu kuncinya dihapus; jika run berlanjut sampai mati, hanya hasil akhirnya yang berlaku. Skor yang bukan bilangan bulat aman atau negatif dianggap 0. Bila penyimpanan diblokir, rekor dan pelajaran tetap diingat selama halaman terbuka.
 - Anggaran awal: ≤60 draw call, ≤50 ribu segitiga, DPR maksimum 1,5, target 30 FPS stabil di Android RAM 2–4 GB. Belum diukur.
 
 ## Uji keseimbangan teoretis
@@ -228,7 +268,7 @@ o  W  .
 
 ## Spesifikasi greybox (CP2)
 
-**Wajib:** kotak dan warna polos, R1–R13, 10 chunk, 3 pintu dengan hadiah, 4 relic, horde 3 tingkat, seed, ulang, sentuh dan keyboard, catatan pilihan pintu per run.
+**Wajib:** kotak dan warna polos, R1–R14, 10 chunk, 3 pintu dengan hadiah, 4 relic, horde 3 tingkat, seed, ulang, sentuh dan keyboard, catatan pilihan pintu per run.
 
 Urutan kerja, berhenti jika satu langkah gagal:
 
@@ -256,10 +296,13 @@ Urutan kerja, berhenti jika satu langkah gagal:
 | T15 (Harta) | `hordeLevel` 0, 1, 2 | Masuk pintu Harta | 1, 2, 2. Umpan Daging utuh, koin tidak jatuh |
 | T16 (R10) | Zombie di jalur pemain | Lompat; slide; berdiri | Dihantam; dihantam; `hordeLevel` +1 |
 | T17 (R11) | `chain` 0 | Hantam 12 zombie, capai titik bayar atau mati lebih dulu | Nilai 1, 2, …, 10, 10, 10, dibayar × pengali sekali. Mati: 0 |
-| T18 (R11) | `chain` >0 | Lewatkan zombie; tersandung; Aman; Harta, Terkutuk, lantai baru | 0; 0; 0; tetap |
+| T18 (R11) | `chain` >0 | Lewatkan zombie; tersandung; Aman, Harta, Terkutuk, lantai baru | 0; 0; tetap |
 | T19 (R12) | `hordeLevel` 2, Kantong Bocor dan Umpan Daging | Rantai 20, tersandung, tersandung lagi | Satu perisai; horde tetap 2, koin dan umpan utuh, kebal 1,0 dtk; lalu mati |
 | T20 (R13) | Lantai 2, 3, 4 dan tiap tingkat horde, dengan dan tanpa Jantung Takut | Baca kartu, masuk tiap pintu | Masuk lantai 3: tetap. Masuk lantai 4 dan 5: +1. Teks kartu sama dengan yang terjadi |
 | T21 (jeda) | Satu hantaman | Ukur jam dinding dan simulasi | Tertinggal 50 ms; opsi tenang 0 ms dan kamera diam |
+| T22 (R14) | 200 seed, dengan dan tanpa pelajaran | Bandingkan baris pelajaran, ruangan pertama, dan tiga ruangan sesudahnya | Tiga zombie pada 3 dtk, baris pertama 1,5 dtk sesudahnya, tulisan pada 2 dtk, berhenti pada 2,65 dtk. Ruangan, pintu, dan zombie sama |
+| T23 (R14) | Pelajaran, dari tiap jalur | Lompat atau slide pada setiap langkah yang mungkin; diam; terlalu awal | Rantai 1 dan tetap 1, tidak pernah tersandung. Tepat waktu: tanpa jeda. Diam atau terlalu awal: menunggu |
+| T24 (R14, browser) | 390x844 dan 320x568, sentuhan dan jam asli | Diam 5 dtk, terlalu awal, slide, pindah jalur, ulang, muat ulang, `?baru`, `?seed=5`, jeda, pindah tab, penyimpanan diblokir | `npm run playtest` skenario "pelajaran", 0 galat console |
 
 **Contoh gagal lalu ulang:** ruangan Aman → Harta, horde naik (tingkat 1) → Terkutuk +15, tersandung dalam gelap (tingkat 2) → tergoda Harta ×4, tersandung sebelum titik bayar, hadiah hangus, mati → ketuk → lari lagi.
 

@@ -1,23 +1,31 @@
-import { createRun, step, type GameEvent, type Run } from './sim.ts';
+import { createRun, lessonWaits, step, type GameEvent, type Run } from './sim.ts';
 import { Loop } from './loop.ts';
 import { installInput } from './input.ts';
 import { TUNING } from './tuning.ts';
 import { createView } from './view.ts';
 import { sound, suspendAudio, unlockAudio } from './audio.ts';
-import { $, clearMessages, drawHud, pulse, showEvent, showResult } from './hud.ts';
+import { $, clearMessages, drawHud, explainCling, pulse, showEvent, showResult } from './hud.ts';
 
 const BEST_KEY = 'deadlane.best';
 /** Coins of a run whose page was hidden or closed. Read once at the next start. */
 const CUT_KEY = 'deadlane.cut';
 const CALM_KEY = 'deadlane.calm';
+/** Set once this device has smashed a zombie, and once it has been told what a clinging horde means. */
+const SMASHED_KEY = 'deadlane.smashed';
+const CLING_KEY = 'deadlane.cling';
 /** Taps meant for the run must not skip the result. Matches the button fade in index.html. */
 const RESULT_LOCK = 800;
 const calm = $<HTMLInputElement>('calm');
 const view = createView($<HTMLCanvasElement>('view'));
 const loop = new Loop();
 
-const urlSeed = Number(new URLSearchParams(location.search).get('seed')?.trim() || NaN);
-let run: Run = createRun(Number.isInteger(urlSeed) ? urlSeed >>> 0 : newSeed());
+const params = new URLSearchParams(location.search);
+/** `?baru` opens the page as a new player; the record stays. */
+const fresh = params.has('baru');
+let smashed = !fresh && load(SMASHED_KEY) === '1';
+let clingTold = !fresh && load(CLING_KEY) === '1';
+const urlSeed = Number(params.get('seed')?.trim() || NaN);
+let run: Run = newRun(Number.isInteger(urlSeed) ? urlSeed >>> 0 : newSeed());
 let phase: 'title' | 'run' | 'dying' | 'result' = 'title';
 let shake = 0;
 /** Seconds the picture still stands after a smash. Wall clock only: the simulation just starts its next step later. */
@@ -28,6 +36,8 @@ let resultAt = 0;
 let best = 0; // remembered here too, because storage may be blocked
 let pressed = { x: 0, y: 0 };
 
+/** A fixed seed gets no lesson, so its runs stay comparable. */
+function newRun(seed: number) { return createRun(seed, !smashed && (fresh || !params.has('seed'))); }
 function newSeed() { return Math.floor(Math.random() * 1e9); }
 function load(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 function save(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ } }
@@ -41,7 +51,7 @@ const blocked = () => document.hidden || sideways.matches || imageLost();
 
 function start(seed: number) {
   if (blocked()) return;
-  run = createRun(seed);
+  run = newRun(seed);
   loop.reset();
   shake = hold = 0;
   beat = 0;
@@ -75,6 +85,7 @@ function present(e: GameEvent) {
   else if (e === 'payout') sound.payout();
   else if (e === 'noisy' || e === 'closing') sound.noisy();
   else if (e === 'smash') {
+    if (!smashed) { smashed = true; save(SMASHED_KEY, '1'); }
     sound.smash(Math.min(run.chain, TUNING.chainCap));
     if (!calm.checked) { shake = Math.max(shake, 0.4); hold = 0.05; }
   } else if (e === 'shield') sound.shield();
@@ -139,18 +150,23 @@ function frame(now: number) {
   if (phase === 'run') {
     const still = Math.min(hold, dt);
     hold -= still;
-    loop.frame(dt - still, actions => step(run, actions));
+    loop.frame(dt - still, actions => { if (!lessonWaits(run, actions)) step(run, actions); });
     if (run.dead) { phase = 'dying'; sinceDeath = 0; }
     else if (run.hordeLevel > 0 && run.tick - beat > [0, 45, 24][run.hordeLevel]) { beat = run.tick; sound.horde(run.hordeLevel); }
   } else if (phase === 'dying' && (sinceDeath += dt) > 0.5) finish();
   for (const e of run.events.splice(0)) present(e);
   shake = Math.max(0, shake - dt * 3);
-  view.draw(run, loop.acc, shake);
+  view.draw(run, lessonWaits(run) ? 0 : loop.acc, shake);
   drawHud(run, !loop.paused ? '' : imageLost() ? 'Gambar hilang. Menunggu pulih' : 'Jeda. Ketuk untuk lanjut', loop.countdown);
+  if (!clingTold && phase === 'run' && !run.dead && run.hordeLevel === 2 && $('doors').hidden) {
+    clingTold = true;
+    save(CLING_KEY, '1');
+    explainCling();
+  }
 }
 requestAnimationFrame(frame);
 
 // Used by tools/playtest.mjs. Read-only for players: nothing in the game depends on it.
-if (new URLSearchParams(location.search).has('debug')) {
+if (params.has('debug')) {
   Object.assign(window, { game: { get run() { return run; }, get phase() { return phase; }, loop, view, step } });
 }

@@ -43,6 +43,11 @@ export const TUNING = {
   /** From this floor on, every new floor brings the horde one level closer. */
   hordeFromFloor: 4,
 
+  // Lesson (R14): empty road before its row, when the prompt shows, and when time stops. All before the row.
+  lessonRun: 3,
+  lessonCue: 1,
+  lessonStop: 0.35,
+
   // Path checker: how early it presses jump or slide, and slack it leaves for timing.
   pressLead: 0.15,
   pressMargin: 0.05,
