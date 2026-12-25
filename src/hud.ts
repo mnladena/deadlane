@@ -143,8 +143,19 @@ export function pulse(id: string) {
   el.classList.add('pulse');
 }
 
-/** `lock`: ms until the buttons work; they fade in over exactly that time. */
-export function showResult(s: Run, best: number, isBest: boolean, lock: number, trial = false) {
+/** Three strokes of red ink, 0.07 s each, over wherever the player was caught. `since`: seconds after death, or -1 for none. */
+export function drawStrokes(s: Run, since: number) {
+  const el = $('coret'), shown = since >= 0.42 && since < 0.8;
+  el.toggleAttribute('hidden', !shown);
+  if (!shown) return;
+  // Smaller and further in on the outer lanes, so no stroke leaves the screen.
+  const side = Math.abs(s.x - 1);
+  el.style.transform = `translateX(${(s.x - 1) * 22}cqw) scale(${1 - 0.2 * side})`;
+  [...el.children].forEach((g, i) => (g as SVGElement).style.setProperty('--u', String(Math.min(1, Math.max(0, (since - 0.42 - i * 0.08) / 0.07)))));
+}
+
+/** The closed book. `lock`: ms until the buttons work; they look ready at exactly that time. `late`: seconds of the slam already gone by. */
+export function showResult(s: Run, best: number, isBest: boolean, lock: number, late: number, calm: boolean, trial = false) {
   const seconds = Math.floor(s.tick * STEP);
   $('result-coins').textContent = String(s.coins);
   $('result-best').textContent = trial ? 'Percobaan, rekor tidak dicatat' : isBest ? 'Rekor baru!' : `Rekor: ${best}`;
@@ -152,9 +163,29 @@ export function showResult(s: Run, best: number, isBest: boolean, lock: number, 
   $('result-place').textContent = `Bab ${s.floor}, halaman ${s.room % T.roomsPerFloor + 1} · Edisi ${s.seed}`;
   $('result-doors').innerHTML = s.choices.map(c =>
     `<li>${icon(c.type)}<span>×${T.multipliers[c.hordeBefore]}</span></li>`).join('');
-  $('result').append($('calm-label')); // the same switch serves both screens
+  $('label').after($('calm-label')); // the same switch serves both screens
+  $('result').classList.remove('buka', 'siap');
+  $('result').classList.toggle('tenang', calm);
+  $('result').style.setProperty('--lewat', `${late}s`);
   $('result').style.setProperty('--kunci', `${lock}ms`);
   $('result').hidden = false;
   $('result').scrollTop = 0;
   $('again').focus({ preventScroll: true });
+}
+
+/** Draws the closed book once behind the title, too faint to see. The first drawing makes the browser build what it needs, up to a second on a PC, which must not happen as the book slams shut. */
+export function warmBook() {
+  const el = $('result');
+  el.classList.add('siap');
+  el.hidden = false;
+  setTimeout(() => { if (el.classList.contains('siap')) { el.classList.remove('siap'); el.hidden = true; } }, 400);
+}
+
+/** The scarf is pulled, then the cover swings open to the left, over a run that is already going. */
+export function openBook(calm: boolean) {
+  const el = $('result');
+  if (el.hidden) return;
+  if (calm || el.classList.contains('siap')) { el.hidden = true; return; }
+  el.classList.add('buka');
+  setTimeout(() => { if (el.classList.contains('buka')) el.hidden = true; }, 440);
 }

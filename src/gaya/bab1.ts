@@ -58,7 +58,7 @@ function ruas(ganjil: number, api: Titik[], lampu: Titik[]) {
   for (const s of [-1, 1]) {
     o.rebah(s > 0 ? 2.38 : -2.44, s > 0 ? 2.44 : -2.38, -5, 5, .012, 0xb8809a);
     for (let i = 0; i < 6; i++) { const z = -5 + (i + .2) * 10 / 6; o.rebah(s * .8 - .05, s * .8 + .05, z, z + .95, .014, GARIS, .15); }
-    for (const [p, q, c] of [[2.44, 5.2, TANAH], [5.2, 16, 0x2b2b44]]) o.rebah(s > 0 ? p : -q, s > 0 ? q : -p, -5, 5, -.06, c);
+    for (const [p, q, c] of [[2.44, 2.6, TANAH], [2.6, 5.2, TANAH], [5.2, 16, 0x2b2b44]]) o.rebah(s > 0 ? p : -q, s > 0 ? q : -p, -5, 5, -.06, c);
   }
   o.api = [...LILIN.map(([x, z, h]): [number, number, number, number] => [x, h + .3, z + .25, 1.9]), [LENTERA[0], LENTERA[1], LENTERA[2] + .1, 2.9]];
   // Genangan cahaya di tanah di sekitar lilin dan di bawah lentera.

@@ -3,9 +3,9 @@ import { Loop } from './loop.ts';
 import { installInput } from './input.ts';
 import { TUNING } from './tuning.ts';
 import { BAB, type Bab } from './bab.ts';
-import { createView } from './view.ts';
+import { createView, TERBANTING } from './view.ts';
 import { sound, suspendAudio, unlockAudio } from './audio.ts';
-import { $, clearMessages, drawHud, explainBab, explainCling, pulse, showEvent, showResult } from './hud.ts';
+import { $, clearMessages, drawHud, drawStrokes, explainBab, explainCling, openBook, pulse, showEvent, showResult, warmBook } from './hud.ts';
 
 const BEST_KEY = 'deadlane.best';
 /** Coins of a run whose page was hidden or closed. Read once at the next start. */
@@ -18,8 +18,8 @@ const CLING_KEY = 'deadlane.cling';
 const UNLOCK_AFTER = 1300;
 const calm = $<HTMLInputElement>('calm');
 const view = createView($<HTMLCanvasElement>('view'));
-/** Seconds the book takes to close after death. Calm mode has no closing book: its last page fades in at once. */
-const CLOSING = 0.6;
+/** What is heard while the horde catches the player and shuts the book, in seconds after death. Calm mode skips the scene: the closed book fades in at once. */
+const SCENE: [number, () => void][] = [[0.28, sound.land], [0.34, sound.land], [0.4, sound.land], [0.42, sound.rush], [0.42, sound.stroke], [0.5, sound.stroke], [0.58, sound.stroke], [TERBANTING, sound.slam]];
 const loop = new Loop();
 
 const params = new URLSearchParams(location.search);
@@ -43,7 +43,7 @@ let resultLock = 0;
 /** Seconds spent on the title. The picture alone uses it. */
 let idle = 0;
 let best = 0; // remembered here too, because storage may be blocked
-let pressed = { x: 0, y: 0 };
+let pressed = { x: 0, y: 0, scarf: false };
 
 /** A fixed seed gets no lesson, so its runs stay comparable. */
 function newRun(seed: number) { return createRun(seed, !trial && !smashed && (fresh || !params.has('seed')), trial); }
@@ -71,7 +71,7 @@ function start(seed: number) {
     if (calm.checked) $('title').hidden = true;
     else { $('title').classList.add('rebah'); setTimeout(() => { $('title').hidden = true; }, 600); }
   }
-  $('result').hidden = true;
+  openBook(calm.checked);
   clearMessages();
   if (trial) explainBab(run);
   $('flash').classList.remove('pulse');
@@ -86,8 +86,10 @@ function finish() {
   best = Math.max(best, loadScore(BEST_KEY));
   const isBest = run.coins > best;
   if (isBest) save(BEST_KEY, String(best = run.coins));
-  showResult(run, best, isBest, resultLock, !!trial);
+  showResult(run, best, isBest, resultLock, Math.max(0, sinceDeath - TERBANTING), calm.checked, !!trial);
 }
+/** A fresh result ignores every way of leaving it. */
+const locked = () => performance.now() - resultAt < resultLock;
 
 function present(e: GameEvent) {
   showEvent(e, run);
@@ -135,11 +137,14 @@ const cut = loadScore(CUT_KEY);
 if (cut > best) save(BEST_KEY, String(best = cut));
 drop(CUT_KEY);
 
-installInput(a => { if (phase === 'run') loop.press(a); });
+installInput(a => {
+  if (phase === 'run') loop.press(a);
+  else if (phase === 'result' && a === 'down' && pressed.scarf && !locked()) start(newSeed()); // the scarf is pulled
+});
 const recheck = () => { $('rotate').hidden = !sideways.matches; if (blocked()) pause(); else resume(); };
 recheck();
 document.addEventListener('visibilitychange', recheck);
-document.addEventListener('visibilitychange', () => { if (document.hidden) keepCoins(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepCoins(); else last = performance.now(); }); // hidden time does not count
 window.addEventListener('pagehide', keepCoins);
 sideways.addEventListener('change', recheck);
 view.renderer.domElement.addEventListener('webglcontextlost', recheck);
@@ -156,16 +161,18 @@ const savedCalm = load(CALM_KEY);
 calm.checked = savedCalm ? savedCalm === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;
 calm.addEventListener('change', () => save(CALM_KEY, calm.checked ? '1' : '0'));
 // One gate for every button and "tap anywhere": a drag is not a tap, and a fresh result ignores taps.
-window.addEventListener('pointerdown', e => { if (e.isPrimary) pressed = { x: e.clientX, y: e.clientY }; }, true);
+window.addEventListener('pointerdown', e => { if (e.isPrimary) pressed = { x: e.clientX, y: e.clientY, scarf: $('again').contains(e.target as Node) }; }, true);
 window.addEventListener('click', e => {
   // Keyboard clicks have detail 0 and no position.
   const dragged = e.detail > 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) >= TUNING.swipePixels;
-  if (dragged || (phase === 'result' && performance.now() - resultAt < resultLock)) { e.preventDefault(); e.stopPropagation(); }
+  if (dragged || (phase === 'result' && locked())) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 $('title').addEventListener('click', () => start(run.seed));
 $('result').addEventListener('click', () => start(newSeed()));
 $('same-seed').addEventListener('click', e => { e.stopPropagation(); start(run.seed); });
 
+$('go').focus({ preventScroll: true }); // autofocus waits for a frame, and the first one may be slow
+warmBook();
 let last = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -177,14 +184,20 @@ function frame(now: number) {
     loop.frame(dt - still, actions => { if (!lessonWaits(run, actions)) step(run, actions); });
     if (run.dead) { phase = 'dying'; sinceDeath = 0; if (calm.checked) finish(); }
     else if (run.hordeLevel > 0 && run.tick - beat > [0, 45, 24][run.hordeLevel]) { beat = run.tick; sound.horde(run.hordeLevel); }
-  } else if (phase === 'dying' && (sinceDeath += dt) > CLOSING) finish();
+  } else if (phase === 'dying' && !blocked()) {
+    const before = sinceDeath;
+    sinceDeath += dt;
+    for (const [at, play] of SCENE) if (before < at && sinceDeath >= at) play();
+    if (sinceDeath >= TERBANTING) finish();
+  }
   else if (phase === 'title') idle += dt;
   for (const e of run.events.splice(0)) present(e);
   shake = Math.max(0, shake - dt * 3);
   view.draw(run, lessonWaits(run) ? 0 : loop.acc, shake, {
     tenang: calm.checked, jeda: loop.paused || loop.countdown > 0, judul: idle,
-    tutup: phase === 'dying' || phase === 'result' ? Math.min(1, sinceDeath / CLOSING) : 0,
+    mati: phase === 'dying' || (phase === 'result' && !calm.checked) ? sinceDeath : undefined,
   });
+  drawStrokes(run, phase === 'dying' ? sinceDeath : -1);
   drawHud(run, !loop.paused ? '' : imageLost() ? 'Gambar hilang. Menunggu pulih' : 'Jeda. Ketuk untuk lanjut', loop.countdown);
   if (!clingTold && phase === 'run' && !run.dead && run.hordeLevel === 2 && $('doors').hidden) {
     clingTold = true;

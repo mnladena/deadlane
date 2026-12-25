@@ -19,12 +19,39 @@ function tone(type: OscillatorType, from: number, to: number, seconds: number, v
   o.stop(t + seconds);
 }
 
+/** A sweep of filtered noise: paper, ink and the thud of the book. */
+let hiss: AudioBuffer | null = null;
+function noise(type: BiquadFilterType, from: number, to: number, seconds: number, volume: number, rise = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (!hiss) {
+    hiss = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
+    const d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = hiss;
+  f.type = type;
+  f.frequency.setValueAtTime(from, t);
+  f.frequency.exponentialRampToValueAtTime(to, t + seconds);
+  g.gain.setValueAtTime(rise ? 0.001 : volume, t);
+  if (rise) g.gain.exponentialRampToValueAtTime(volume, t + rise);
+  g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+  s.connect(f).connect(g).connect(ctx.destination);
+  s.start(t);
+  s.stop(t + seconds);
+}
+
 export const sound = {
   coin: (level: number) => tone('square', [520, 700, 940][level], [540, 730, 980][level], 0.07, 0.05),
   jump: () => tone('sine', 260, 480, 0.12, 0.08),
   slide: () => tone('sawtooth', 180, 70, 0.15, 0.05),
   stumble: () => tone('sawtooth', 190, 45, 0.35, 0.25),
   dead: () => tone('sawtooth', 220, 30, 0.9, 0.3),
+  /** The caught scene: a body lands, the pen strikes, the pages rush shut, the book slams. */
+  land: () => { tone('sine', 170, 55, 0.1, 0.3); noise('lowpass', 900, 200, 0.07, 0.2); },
+  stroke: () => { noise('bandpass', 1800, 4200, 0.09, 0.45); tone('sawtooth', 1300, 600, 0.07, 0.035); },
+  rush: () => noise('bandpass', 350, 2600, 0.4, 0.5, 0.36),
+  slam: () => { tone('sine', 105, 30, 0.5, 0.7); tone('square', 70, 32, 0.12, 0.2); noise('lowpass', 1600, 90, 0.28, 0.8); },
   door: () => tone('triangle', 300, 600, 0.2, 0.12),
   payout: () => { tone('square', 660, 990, 0.12, 0.07); tone('triangle', 880, 1760, 0.45, 0.18); },
   noisy: () => tone('sawtooth', 70, 150, 0.4, 0.2),

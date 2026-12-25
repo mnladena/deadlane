@@ -99,7 +99,7 @@ Pemain berlari menembus dungeon dan menghantam zombie yang menghalangi untuk men
 
 ## Cerita
 
-Dunia adalah buku pop-up. Zombie adalah tokoh yang dicoret penulisnya; silang di kepala mereka adalah coretannya. Pemain adalah pembatas buku, dan syal merahnya pita. Tertangkap berarti buku menutup dan pemain ikut dicoret. Gaya gambar dan ukurannya ada di [ART.md](ART.md).
+Dunia adalah buku pop-up. Zombie adalah tokoh yang dicoret penulisnya; silang di kepala mereka adalah coretannya. Pemain adalah pembatas buku, dan syal merahnya pita. Buku adalah perangkapnya dan horde yang menutupnya: makin dekat mereka, makin terangkat kedua halamannya. Tertangkap berarti disergap, dicoret, dan terjepit di dalam buku; hanya syalnya yang keluar. Menarik syal itu membuat pemain kabur lagi. Gaya gambar dan ukurannya ada di [ART.md](ART.md).
 
 ## Satu sesi
 
@@ -166,11 +166,11 @@ Warna jalannya ada di [ART.md](ART.md). Selama percobaan semua bab memakai peman
 | R2 Lompat | Swipe atas, di lantai | Di udara 0,50 dtk, lolos rintangan rendah | Bayangan mengecil | Input ≤0,15 dtk sebelum mendarat disimpan, dipakai sekali |
 | R3 Slide | Swipe bawah | Rendah 0,50 dtk, lolos rintangan tinggi | Debu | Di udara: langsung turun lalu slide. Lompat membatalkan slide |
 | R4 Tersandung | Badan mengenai rintangan | `hordeLevel` +1, kebal 1,0 dtk, tetap berlari | Kilat, suara, horde melonjak | Satu rintangan dihitung sekali |
-| R5 Mati | Tersandung saat `hordeLevel` 2 | Run selesai | Buku menutup, lalu halaman "Tamat" | Koin pada frame yang sama dihitung dulu, lalu mati |
+| R5 Mati | Tersandung saat `hordeLevel` 2 | Run selesai | Horde menyergap dan mencoret pemain, buku terbanting menutup 0,8 dtk setelah mati | Koin pada frame yang sama dihitung dulu, lalu mati |
 | R6 Koin | Menyentuh koin | Koin + nilai × pengali 1/2/4 sesuai `hordeLevel` | Nada naik sesuai pengali | Pengali memakai tingkat sebelum tersandung pada frame yang sama. Tinggi badan tidak berpengaruh: koin terambil juga saat melompat |
 | R7 Pintu | Jalur saat melewati garis pintu | Menentukan jenis ruangan berikut, efek horde, dan hadiahnya | Ikon besar dan kartu, terlihat 3 dtk sebelumnya | Tiap jenis muncul tepat sekali, urutan jalur diacak. Area pintu bebas rintangan 1,5 dtk sebelum dan 1,5 dtk sesudah garis. Saat berpindah jalur, jalur terdekat yang dihitung |
 | R8 Lantai baru | Setelah ruangan ke-3 | `gap` dan kecepatan berubah | Lembar bab dibalik | Relic tetap terbawa |
-| R9 Ulang | Ketuk di layar hasil | State baru, seed baru | Lari dalam ≤1 dtk | Ketukan dan Enter diabaikan sampai 1,3 dtk setelah mati; tombol muncul perlahan dan tampak penuh tepat saat itu. Seretan ≥24 px bukan ketukan. Tombol "Edisi sama" mengulang seed yang sama |
+| R9 Ulang | Ketuk di layar hasil, atau usap syal ke bawah | State baru, seed baru | Run mulai saat itu juga; syal tertarik 0,1 dtk dan sampul terbuka 0,34 dtk di atasnya, input sudah diterima | Ketukan dan Enter diabaikan sampai 1,3 dtk setelah mati; tulisan tombol muncul perlahan dan tampak penuh tepat saat itu. Usapan ke bawah hanya berlaku bila dimulai di syal dan tidak menjadi slide di run baru. Seretan ≥24 px bukan ketukan. Tombol "Edisi sama" mengulang seed yang sama |
 
 | R10 Zombie | Badan mengenai sel `Z` | Di udara atau slide: zombie dihantam. Berdiri: tersandung biasa, R4/R5 berlaku penuh | Zombie terpental, jeda gambar 50 ms, sentakan kecil, suara | Satu zombie dihitung sekali. Bisa dihantam saat kebal |
 | R11 Rantai | Tiap hantaman | `chain` +1 dan `min(chain, 10)` masuk ke hadiah ruangan ini (`rewardBounty`) | `+N` di dekat pemain, "Rantai N", nada naik sampai 10 | Dibayar di titik bayar: dikali pengali dan Kantong Bocor, hangus jika mati lebih dulu. Rantai kembali 0 saat satu zombie terlewat atau saat tersandung. Pintu apa pun dan lantai baru tidak memutusnya. Cukup satu hantaman per baris: zombie lain di baris itu tidak dihitung terlewat dan tidak bisa ditabrak lagi |
@@ -287,21 +287,33 @@ o  W  .
 - **Zombie di jalur:** kepala kotak besar, badan bersobek, dan dua lengan tertekuk di siku dengan jari terbuka. Bergoyang pelan, lalu condong menerjang pada 0,5 dtk terakhir sebagai isyarat waktu.
 - **Hantaman:** zombie pecah menjadi lembar kertas yang beterbangan dan hilang dalam 0,6 dtk, dengan kilat kertas, jeda gambar 50 ms (20 ms di barisan), dan sentakan kamera kecil. Jeda hanya memakai jam dinding: langkah simulasi berikutnya mulai lebih lambat, hasilnya sama.
 - **Aturan bab (bentuk sementara):** pocong kain krem, pena 5 m, tinta merah, dan jalan yang meredup. Barisan memakai zombie biasa. Pecahan pocong yang dihantam masih pecahan zombie.
-- **Horde:** tujuh zombie berlari di belakang pemain. Tingkat 0 di luar layar; tingkat 1 kepala dan lengan tampak di tepi bawah; tingkat 2 tepat di belakang pemain. Dua yang terbesar mengapitnya, yang tepat di belakangnya merunduk lebih rendah, dan kepala paling tinggi setinggi lututnya. Maju cepat, tertinggal pelan. Tidak pernah menutupi jalur di depan pemain. Ditambah suara.
+- **Horde:** tujuh zombie berlari di belakang pemain. Tingkat 0 di luar layar; tingkat 1 kepala dan lengan tampak di tepi bawah; tingkat 2 tepat di belakang pemain. Dua yang terbesar mengapitnya, yang tepat di belakangnya merunduk lebih rendah, dan kepala paling tinggi setinggi lututnya. Maju cepat, tertinggal pelan. Tidak pernah menutupi jalur di depan pemain. Ditambah suara. Bersama gerak mendekatnya, tanah dan benda di luar pagar terangkat berengsel di garis pagar: 0 derajat saat jauh, 12 saat dekat, 24 saat menempel. Jalannya tetap datar dan tidak ada dahan, lentera, atau pagar yang menutupinya.
 - **Perisai:** cincin kertas putih di sekeliling badan; saat pecah, delapan pecahan putih, suara, dan kabar.
 - **Buku pop-up:** latar dan rintangan berdiri dari halamannya di depan pemain; rintangan sudah tegak sedikitnya 2,2 dtk sebelum sampai. Semuanya dihitung dari keadaan simulasi, jadi jeda membekukannya dan ulang tidak meninggalkan sisa.
 - **Lembar bab:** Bab baru dibuka selembar halaman yang dibalik dalam 0,5 dtk: "Bab 2", nama tempat, dan "Lebih cepat". Bila Bab itu dimulai ruangan gelap, lembarnya ketumpahan tinta: kertas gelap, tulisan krem. Jeda langsung menyembunyikannya dan ia tidak kembali sesudah hitung mundur.
-- **Mati:** dalam 0,6 dtk semua rebah, kedua sisi halaman menutup dan memudar menjadi kertas krem, lalu halaman "Tamat".
+- **Mati:** satu adegan 0,8 dtk, sama untuk semua sebab mati. Semuanya dihitung dari waktu sejak mati; selama halaman tersembunyi waktunya berhenti.
+
+  | Detik | Yang terlihat | Bunyi |
+  |---|---|---|
+  | 0,00–0,12 | Gambar berhenti; rintangan yang ditabrak dan isi jalan sampai 16 m di depan roboh dan terlipat | Tabrakan |
+  | 0,06–0,40 | Ketujuh zombie horde melompat melengkung ke sekeliling pemain, masing-masing 0,22 dtk. Pemain yang sedang melompat atau slide ditarik berdiri; ujung tudung dan syalnya tetap terlihat | Tiga bunyi jatuh |
+  | 0,28–0,42 | Tumpukan memantul, pemain meronta | |
+  | 0,42–0,65 | Tiga coretan tinta merah, masing-masing 0,07 dtk | Goresan pena |
+  | 0,42–0,80 | Kedua halaman menutup makin cepat dan bertemu di tengah | Desir |
+  | 0,80 | Berganti ke buku tertutup dari luar, memantul sekali dengan guncangan | "BRAK" |
+  | 0,88–1,08 | Syal merah meluncur keluar dari bawah buku | |
+  | 1,30 | Tombol aktif | |
+
 - **Kartu pintu:** ikon, nama, efek, relic, dan hadiah besar berwarna koin bila lebih dari 0. Efek dihitung dari keadaan saat itu dengan aturan yang sama dengan pintunya: "Horde mundur", "Horde tetap", atau "Horde maju"; Harta didahului "Banyak koin,". Terkutuk selalu "Gelap", ditambah akibat hordenya bila R13 mengubahnya.
 - **Kabar kejadian** (tersandung, umpan terpakai, koin jatuh dalam angka, "Rantai putus" bila rantainya ≥5, "Perisai pecah!", "Horde menyusul!"): pil merah di baris kedua HUD, juga saat kartu tampil, 2,5 dtk. Garis pintu mengakhirinya, tetapi tidak sebelum 1,5 dtk.
 - **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, aturan bab 2,8 dtk paling depan, lantai baru 2,2 dtk hanya pada opsi tenang, karena tanpa itu lembar bab sudah menulisnya): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
 - **Layar judul:** halaman pertama buku. Dunianya terlihat penuh, pemain berdiri di jalan, dan DEADLANE berupa huruf kertas di depan bulan dengan satu huruf dicoret. Di bawahnya "Mereka dicoret dari cerita. Kini mereka mengejarmu." dan satu baris petunjuk sesuai alatnya: "Geser untuk pindah jalur, lompat, dan slide." di layar sentuh, "Panah atau WASD untuk pindah jalur, lompat, dan slide." di desktop. Tombol "Lari" berupa pita merah. Lari langsung mulai; hurufnya rebah sambil jalan.
-- **Layar hasil ("Tamat"):** gambar pemain yang dicoret, "Horde menangkapmu", koin, rekor, Bab dan halaman, Edisi, lama run, rantai terpanjang, dan deretan ikon pintu. Tombol "Lari lagi" (pita merah) dan "Edisi sama". Muat tanpa menggulir pada 320x568 dengan 13 pintu.
+- **Layar hasil:** buku yang tertutup. Label krem di sampulnya memuat "Tamat", gambar pemain yang dicoret, "Horde menangkapmu", koin, rekor, Bab dan halaman, Edisi, lama run, rantai terpanjang, deretan ikon pintu, dan tombol "Edisi sama". Opsi tenang ada di bawah label. Syal yang terjepit adalah tombol "Lari lagi", terlihat sedikitnya 64 px. Muat tanpa menggulir pada 320x568 dengan 13 pintu; judul di sampul hilang pada tinggi sampai 600 px, potret pada tinggi sampai 500 px. Bukunya digambar sekali di balik layar judul, karena penggambaran pertama bisa menahan Chrome sampai 1 dtk.
 - **Titik bayar:** garis terang melintang di tiga jalur. HUD menulis apa yang menunggu (`Di ujung: +30`), lalu hitungannya di samping angka koin (`+30 ×4 = 120`) dengan suara.
 - **Harta berisik:** saat horde benar-benar naik, horde menyerbu mendekat dan HUD menulis pengali barunya.
 - **HUD:** koin, pengali, Bab dan Halaman, ikon relic. Tingkat horde juga ditulis sebagai angka pengali, tidak hanya warna. "Rantai N" menggantikan tulisan jarak horde selama `chain` lebih dari 0.
 - **Warna:** satu warna khusus bahaya (belang merah-krem), satu warna khusus koin (kuning). Palet tempat ada di ART.md.
-- **Aksesibilitas:** opsi tanpa guncangan dan kilat (juga tanpa jeda dan sentakan saat menghantam; dunia tidak pernah rebah atau berdiri, tanpa lembar bab, dan halaman "Tamat" memudar masuk sejak saat mati), ikon pintu berbeda bentuk, permainan terbaca tanpa suara.
+- **Aksesibilitas:** opsi tanpa guncangan dan kilat (juga tanpa jeda dan sentakan saat menghantam; dunia tidak pernah rebah atau berdiri, tanpa lembar bab, halaman tidak terangkat, tanpa sergapan dan sampul berayun; buku tertutup memudar masuk sejak saat mati), ikon pintu berbeda bentuk, permainan terbaca tanpa suara.
 - **Pause:** otomatis saat tab tersembunyi atau jendela kehilangan fokus, hitung mundur 3 dtk saat kembali, tanpa lonjakan waktu. Sama juga saat ponsel mendatar atau gambar WebGL hilang; ketukan tidak melanjutkan run sebelum run bisa dilihat lagi.
 - **Posisi ponsel:** ponsel mendatar (tinggi ≤500 px, layar sentuh) menampilkan "Putar ponsel ke posisi tegak" di semua fase. Tablet dan desktop boleh mendatar; usapan diterima di seluruh jendela.
 
@@ -310,7 +322,7 @@ o  W  .
 - TypeScript, Three.js, Vite. Tanpa physics engine dan tanpa server.
 - Simulasi langkah tetap 1/60 dtk, terpisah dari rendering, input, dan penyimpanan.
 - Simpan di `localStorage` hanya skor terbaik (`deadlane.best`), sudah pernah menghantam (`deadlane.smashed`), sudah membaca penjelasan horde menempel (`deadlane.cling`), opsi tenang (`deadlane.calm`, ditulis saat pemain mengubahnya; tanpa itu ikut `prefers-reduced-motion`), dan koin run yang halamannya tersembunyi atau ditutup (`deadlane.cut`). Koin itu menjadi rekor saat game dibuka lagi jika lebih besar, lalu kuncinya dihapus; jika run berlanjut sampai mati, hanya hasil akhirnya yang berlaku. Skor yang bukan bilangan bulat aman atau negatif dianggap 0. Bila penyimpanan diblokir, rekor dan pelajaran tetap diingat selama halaman terbuka.
-- `src/view.ts` menggambar satu keadaan simulasi; `src/gaya/` berisi bentuk, bahan, dan tempat. Simulasi tidak tahu soal gambar. Tempat baru = satu berkas seperti `bab1.ts` yang ditambahkan ke daftar `TEMPAT`. `src/bab.ts` berisi nama, urutan, penjelasan, dan pola kejadian tiap bab; angkanya di `tuning.ts`. Gambar berurutan tiap aturan: `node --experimental-strip-types tools/bab-lembar.mjs` sesudah build ke `dist-dev`.
+- `src/view.ts` menggambar satu keadaan simulasi; `src/gaya/` berisi bentuk, bahan, dan tempat. Simulasi tidak tahu soal gambar. Tempat baru = satu berkas seperti `bab1.ts` yang ditambahkan ke daftar `TEMPAT`. Gambar berurutan momen tertangkap: `node tools/tertangkap-lembar.mjs` sesudah build ke `dist-dev`. `src/bab.ts` berisi nama, urutan, penjelasan, dan pola kejadian tiap bab; angkanya di `tuning.ts`. Gambar berurutan tiap aturan: `node --experimental-strip-types tools/bab-lembar.mjs` sesudah build ke `dist-dev`.
 - Huruf judul dan angka: Bagel Fat One (OFL), disimpan di `public/huruf` bersama lisensinya.
 - Anggaran: ≤60 draw call, ≤50 ribu segitiga, DPR maksimum 1,5, target 30 FPS stabil di Android RAM 2–4 GB. Belum diukur.
 

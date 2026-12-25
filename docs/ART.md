@@ -1,6 +1,6 @@
 # Deadlane, aturan gambar
 
-**Cerita.** Dunia adalah buku pop-up. Zombie adalah tokoh yang dicoret penulisnya: silang di kepala mereka adalah coretannya. Pemain adalah pembatas buku, syal merahnya pita. Lantai = Bab, ruangan = Halaman, seed = Edisi. Tertangkap berarti buku menutup dan pemain ikut dicoret.
+**Cerita.** Dunia adalah buku pop-up. Zombie adalah tokoh yang dicoret penulisnya: silang di kepala mereka adalah coretannya. Pemain adalah pembatas buku, syal merahnya pita. Lantai = Bab, ruangan = Halaman, seed = Edisi. Tertangkap berarti horde menutup bukunya dan pemain ikut dicoret; syalnya keluar dari bawah buku.
 
 ## Palet
 
@@ -37,6 +37,8 @@ Tempat baru mengganti baris Bab 1 saja. Jalannya harus tetap gelap: rintangan be
 - Semua benda adalah kertas tebal yang dipotong dan dilipat: bidang datar, sedikit sudut, tanpa permukaan bulat halus. Tepi yang terpotong 1,1 sampai 1,3 kali lebih terang daripada bidangnya. Kain dan rambut berujung sobek.
 - Rumpun dibuat dari 2 atau 3 lembar bertumpuk. Butiran kertas dari satu tekstur abu-abu 256², tanpa gambar lain.
 - Benda latar punya engsel di kakinya (`engsel`) supaya bisa rebah dan berdiri.
+- Tanah dan benda di luar 2,6 m dari tengah terangkat sampai 24 derajat saat horde menempel, dan hampir tegak saat buku menutup. Benda di atasnya hanya condong 0,45 dari sudut itu selama dikejar, supaya lentera dan dahan tidak masuk ke jalur. Tempat baru harus lulus `test/halaman.test.ts`.
+- Buku tertutup: sampul `6c3c6d` dengan punggung `4a2446` di kiri dan jahitan putus-putus, tepi kertas krem di kanan dan bawah, label `f8ead0`, latar ungu gelap. Coretan tinta `c2202f`, tebal dan berserabut.
 - Tanpa salib, darah, atau tokoh yang meniru game lain. Nisan memakai bulan, bintang, tengkorak, atau retak.
 
 ## Cahaya
@@ -47,7 +49,7 @@ Tempat baru mengganti baris Bab 1 saja. Jalannya harus tetap gelap: rintangan be
 
 ## Huruf
 
-Bagel Fat One (OFL, `public/huruf`) untuk judul, angka besar, kartu, dan tombol utama. Teks kecil memakai huruf sistem, sedikitnya 11 px. Berkasnya hanya berisi A–Z, a–z, 0–9, dan `× · ↑ + − = : . , ! ? /`.
+Bagel Fat One (OFL, `public/huruf`) untuk judul, angka besar, kartu, dan tombol utama. Teks kecil memakai huruf sistem, sedikitnya 11 px. Panah ke bawah di syal adalah `↑` yang diputar. Berkasnya hanya berisi A–Z, a–z, 0–9, dan `× · ↑ + − = : . , ! ? /`.
 
 ## Ukuran (1 = 1 meter)
 

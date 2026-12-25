@@ -80,7 +80,7 @@ export class Kriya {
       const g = terang * (this.kaki ? .74 + .26 * Math.min(1, Math.max(0, (p.y - this.kaki[0]) / (this.kaki[1] - this.kaki[0]))) : 1);
       const api = this.cahaya ? Math.min(1, this.api.reduce((s, [x, y, z, r]) => s + Math.max(0, 1 - Math.hypot(p.x - x, p.y - y, p.z - z) / r) ** 1.6, 0)) : 0;
       this.pos.push(p.x, p.y, p.z);
-      if (this.engsel === null) this.engselan.push(0, 0); else this.engselan.push(this.engsel === 'sendiri' ? p.z : this.engsel, 1);
+      if (this.engsel === null) this.engselan.push(0, .25); else this.engselan.push(this.engsel === 'sendiri' ? p.z : this.engsel, 1);
       this.col.push(Math.min(1, (hex >> 16 & 255) / 255 * g * (1 + .13 * hangat + .6 * api) + .24 * api), Math.min(1, (hex >> 8 & 255) / 255 * g * (1 + .03 * hangat + .34 * api) + .1 * api), Math.min(1, (hex & 255) / 255 * g * (1 - .1 * hangat)), e);
       this.uv.push(...(ay >= ax && ay >= az ? [p.x, p.z] : ax >= az ? [p.z, p.y] : [p.x, p.y]).map(q => q * .8));
     }
