@@ -11,7 +11,6 @@ export interface Rona {
 export type Titik = [number, number, number, number];
 /** Satu tempat. Tiap Bab memilih satu; benda di jalan, zombie, dan pemain sama di semua tempat. */
 export interface Tempat {
-  nama: string;
   terang: Rona; gelap: Rona;
   /** Pengali warna di ruangan gelap, untuk benda dan untuk langit. */
   malam: V3; langitMalam: V3;
@@ -28,9 +27,12 @@ export const buatSeragam = () => ({
   uLaju: { value: 10 }, uHalaman: { value: 99 }, uTutup: { value: 0 }, uDiam: { value: 0 },
 });
 export type Seragam = ReturnType<typeof buatSeragam>;
-export function pakaiTempat(u: Seragam, t: Tempat, gelap: boolean) {
-  const rona = gelap ? t.gelap : t.terang;
-  u.uKabut.value.setHex(rona.kabut, THREE.LinearSRGBColorSpace); u.uDekat.value = rona.dekat; u.uJauh.value = rona.jauh; u.uGelap.value = gelap ? 1 : 0;
+const kabutGelap = new THREE.Color();
+/** `gelap` 0..1: lampu yang meredup (R15) berada di antaranya. */
+export function pakaiTempat(u: Seragam, t: Tempat, gelap: number) {
+  const a = t.terang, b = t.gelap, antara = THREE.MathUtils.lerp;
+  u.uKabut.value.setHex(a.kabut, THREE.LinearSRGBColorSpace).lerp(kabutGelap.setHex(b.kabut, THREE.LinearSRGBColorSpace), gelap);
+  u.uDekat.value = antara(a.dekat, b.dekat, gelap); u.uJauh.value = antara(a.jauh, b.jauh, gelap); u.uGelap.value = gelap;
   u.uMalam.value.set(...t.malam); u.uLangit.value.set(...t.langitMalam);
 }
 

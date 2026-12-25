@@ -6,6 +6,9 @@ import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { openPhone, sleep } from './browser.mjs';
 import { findPath } from '../src/dungeon.ts';
+import { BAB, babFor } from '../src/bab.ts';
+import { createRun } from '../src/sim.ts';
+import { botRoom } from '../test/bot.ts';
 
 const SHOTS = 'playtest';
 mkdirSync(SHOTS, { recursive: true });
@@ -262,7 +265,147 @@ const lessonPlay = (width, height) => async (p, log) => {
   log('penyimpanan diblokir: diingat selama halaman terbuka, muncul lagi setelah muat ulang');
 };
 
+/**
+ * One chapter on trial (`?bab=`), on both phones: the test bot's inputs arrive as real swipes, the real clock runs in between, and the
+ * run must end exactly where the simulation alone ends, although it was paused and hidden in the middle of the strike.
+ * The second phone has the calm option on.
+ */
+const babPlay = bab => async (p, log) => {
+  const FACTS = 'r => [r.tick, r.z, r.x, r.lane, r.hordeLevel, r.coins, r.chain, r.rewardBounty, r.obstacles.length, r.dead, r.strikes.map(e => e.lane)]';
+  const facts = (0, eval)(FACTS), uniform = 'game.view.scene.children.find(o => o.isInstancedMesh).material.uniforms.uGelap.value';
+  const count = `(n => { let c = 0; game.view.scene.traverse(o => { if (o.name === n && o.visible) c += o.count; }); return c; })`;
+  let worst = [0, 0];
+  await p.goto(`${URL}&bab=${bab}`);
+  for (const [width, height, calm] of [[390, 844, false], [320, 568, true]]) {
+    // A seed whose first strike is early, so a run is short.
+    let seed = 1, s, middle, end;
+    for (; ; seed++) {
+      s = createRun(seed, false, bab);
+      const e = s.strikes[0];
+      if (e ? e.chunk === 1 : s.obstacles.some(o => o.alt !== undefined && o.z < s.firstRowZ + 5 * s.spacing)) { [middle, end] = e ? [(e.from + e.to) / 2, e.to + 6] : [s.firstRowZ + 4.6 * s.spacing, s.firstRowZ + 8 * s.spacing]; if (bab === 'kosong') middle = e.from - 0.7 * s.speed; break; }
+    }
+    const inputs = [], stops = {};
+    let final;
+    botRoom(s, 1, { watch: (r, actions) => {
+      if (final) return;
+      for (const a of actions) inputs.push([r.tick - 1, a]);
+      if (r.z >= middle) stops.middle ??= r.tick;
+      if (r.z >= end) final = facts(r);
+    } });
+    await size(p, width, height);
+    await p.evaluate(`localStorage.clear(); localStorage.setItem('deadlane.best', '77'); localStorage.setItem('deadlane.cut', '99'); ${calm ? "localStorage.setItem('deadlane.calm', '1')" : ''}`);
+    const kept = await p.evaluate('JSON.stringify(Object.entries(localStorage).sort())');
+    await p.goto(`${URL}&bab=${bab}&seed=${seed}`);
+    await p.evaluate(VISIBLE);
+    assert.deepEqual(await p.evaluate('[game.run.bab, game.run.floor, game.run.room, game.run.lessonZ, game.phase, __see("toast")]'), [bab, 2, 3, null, 'title', '']);
+    await p.evaluate(`window.__stop = tick => new Promise(ok => { const { loop } = game, frame = Object.getPrototypeOf(loop).frame; loop.frame = (dt, step) => {
+        if (game.run.tick >= tick && game.phase === 'run') return ok(0);
+        frame.call(loop, dt, a => { if (game.run.tick < tick) step(a); }); }; });
+      window.__log = []; (() => { const f = () => { const i = game.view.renderer.info.render; __log.push([game.run.z, ${uniform}, i.calls, i.triangles]); requestAnimationFrame(f); }; f(); })()`);
+    const first = p.evaluate(`__stop(${inputs[0][0]})`);
+    await p.tap(width / 2, height * 0.6);
+    await first;
+    await p.evaluate(FRAMES);
+    assert.equal(await p.evaluate('__see("toast")'), BAB[bab].hint);
+    let paused = false;
+    for (const [tick, a] of [...inputs, [final[0], null]]) {
+      if (tick > final[0]) break;
+      if (!paused && tick >= stops.middle) {
+        paused = true;
+        await p.evaluate(`__stop(${stops.middle})`);
+        const now = `[${uniform}, ${count}('rintangan'), game.run.obstacles.filter(o => o.kind !== 'Z' && o.z - game.run.z < 40).length]`;
+        await p.evaluate(FRAMES);
+        if (bab === 'pasar') assert.deepEqual((await p.evaluate(now)).slice(0, 2), [1, 0], 'padam: rintangan tidak digambar');
+        // Lost focus, then another tab in front, then back; the road is lit all the while.
+        await p.evaluate(`delete game.loop.frame; window.dispatchEvent(new Event('blur'))`);
+        await p.evaluate(FRAMES);
+        const shown = await p.evaluate(now);
+        assert.ok(shown[0] === 0 && (!shown[2] || shown[1] > 0), `jeda: lampu menyala ${shown}`);
+        await p.shot(`${SHOTS}/bab-jeda-${bab}-${width}.png`);
+        const away = await hide(p);
+        await sleep(300);
+        await away.show();
+        assert.equal(await p.evaluate('game.run.tick'), stops.middle);
+        const next = p.evaluate(`__stop(${tick})`);
+        await p.tap(width / 2, height / 2);
+        await p.until('game.loop.countdown > 0', 1500);
+        await p.evaluate(FRAMES);
+        assert.equal(await p.evaluate(uniform), 0, 'hitung mundur: lampu menyala');
+        await next;
+      } else await p.evaluate(`__stop(${tick})`);
+      if (a) await p.swipe(a);
+    }
+    assert.ok(paused);
+    assert.deepEqual(await p.evaluate(`(${FACTS})(game.run)`), final, 'sama dengan simulasi tanpa jeda');
+    const frames = await p.evaluate('__log');
+    worst = [Math.max(worst[0], ...frames.map(f => f[2])), Math.max(worst[1], ...frames.map(f => f[3]))];
+    if (bab === 'pasar') {
+      const { from } = createRun(seed, false, bab).strikes[0], dim = frames.filter(f => f[0] > from - 11.5 && f[0] < from - 0.3).map(f => f[1]);
+      const dips = dim.filter((v, i) => i && i < dim.length - 1 && v > 0.4 && v >= dim[i - 1] && v > dim[i + 1]).length;
+      assert.equal(dips, calm ? 0 : 2, `redup ${dips} kali`);
+    }
+    await p.evaluate('delete game.loop.frame, 0');
+    // Dying and starting again: same chapter, nothing left of the last run, and the record untouched.
+    await finish(p, 500);
+    assert.equal(await p.evaluate('document.getElementById("result-best").innerText'), 'Percobaan, rekor tidak dicatat');
+    await sleep(UNLOCK);
+    await p.tap(width / 2, 60);
+    await p.until('game.phase === "run" && game.run.tick > 10');
+    assert.deepEqual(await p.evaluate(`[game.run.bab, game.run.floor, game.run.strikes.every(e => e.lane === null && !e.hit), ${uniform}, __see('toast')]`), [bab, 2, true, 0, BAB[bab].hint]);
+    const away = await hide(p);
+    await away.show();
+    await p.goto(`${URL}&bab=${bab}`);
+    assert.equal(await p.evaluate('JSON.stringify(Object.entries(localStorage).sort())'), kept, 'penyimpanan tidak disentuh');
+    log(`${width}x${height}${calm ? ', opsi tenang' : ''}: seed ${seed}, ${inputs.filter(i => i[0] < final[0]).length} usapan, jeda dan pindah tab di tengah kejadian, rantai ${final[6]}, tersandung ${final[4]}; sama dengan simulasi`);
+  }
+  assert.ok(worst[0] <= 60 && worst[1] <= 50000, String(worst));
+  log(`terberat: ${worst[0]} draw call, ${worst[1]} segitiga`);
+};
+
 const scenarios = {
+  'bab pasar': babPlay('pasar'),
+  'bab sekolah': babPlay('sekolah'),
+  'bab kampung': babPlay('kampung'),
+  'bab kosong': babPlay('kosong'),
+  async 'poles: ?bab lain, garis bawah tombol, tepi tulisan jeda, layar judul'(p, log) {
+    await p.goto(`${URL}&bab=kuburan&seed=4`);
+    await p.evaluate(VISIBLE);
+    await p.tap(195, 500);
+    await p.until('game.run.tick > 10');
+    assert.deepEqual(await p.evaluate('[game.run.bab, game.run.floor, game.run.strikes.length, __see("toast")]'), ['kuburan', 2, 0, '']);
+    for (const q of ['&bab=toString', '&bab=', '&bab=Pasar']) { await p.goto(`${URL}${q}&seed=4`); assert.deepEqual(await p.evaluate('[game.run.floor, game.run.onlyBab]'), [1, null], q); }
+    log('?bab=kuburan tanpa aturan dan tanpa penjelasan; nama yang tidak dikenal diabaikan');
+
+    const line = 'getComputedStyle(document.getElementById("again")).textDecorationLine';
+    await p.goto(`${URL}&seed=3`);
+    await p.evaluate('document.getElementById("go").focus()');
+    assert.equal(await p.evaluate('getComputedStyle(document.getElementById("go")).textDecorationLine'), 'none', '"Lari" sebelum disentuh');
+    await begin(p, true);
+    await finish(p, 5);
+    assert.equal(await p.evaluate(line), 'none', 'sesudah sentuhan');
+    await p.key('Tab');
+    await p.evaluate('document.getElementById("again").focus()');
+    assert.equal(await p.evaluate(line), 'underline', 'sesudah papan ketik');
+    log('"Lari lagi" bergaris bawah hanya sesudah papan ketik');
+
+    const gaps = [];
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844], [412, 915]]) {
+      await size(p, width, height);
+      await p.goto(`${URL}&seed=3`);
+      await p.evaluate('document.fonts.ready.then(() => 0)');
+      const label = await p.evaluate(`(() => { const e = document.getElementById('calm-label'), r = e.getBoundingClientRect(); return [r.left >= 16, r.right <= innerWidth - 16, r.bottom <= innerHeight, getComputedStyle(e).backgroundColor]; })()`);
+      assert.deepEqual(label, [true, true, true, 'rgb(248, 232, 203)']);
+      if (width < 400) await p.shot(`${SHOTS}/64-judul-${width}.png`);
+      await begin(p);
+      await p.evaluate(`delete game.loop.frame; window.dispatchEvent(new Event('blur'))`);
+      await p.until('!document.getElementById("pause").hidden', 1000);
+      const [left, right, lines] = await p.evaluate(`(() => { const g = document.createRange(); g.selectNodeContents(document.getElementById('pause')); const r = g.getBoundingClientRect(); return [r.left, innerWidth - r.right, g.getClientRects().length]; })()`);
+      assert.ok(Math.min(left, right) >= 16 && lines === 1, `${width}: ${[left, right, lines]}`);
+      gaps.push(`${width}: ${Math.round(Math.min(left, right))}`);
+      if (width === 390) await p.shot(`${SHOTS}/63-jeda-390.png`);
+    }
+    log(`sisa tepi "Jeda. Ketuk untuk lanjut" (px): ${gaps.join(', ')}`);
+  },
   'pelajaran 390x844': lessonPlay(390, 844),
   'pelajaran 320x568': lessonPlay(320, 568),
   async 'hantam: lompat, slide, terlewat, tabrak berdiri, perisai, opsi tenang'(p, log) {
@@ -786,7 +929,7 @@ const scenarios = {
     };
     for (const [type, dark] of [['safe', false], ['cursed', true]]) {
       await chapter(type, 12);
-      assert.deepEqual(await p.evaluate(sheet), ['Bab 2 Pemakaman Senja · Lebih cepat', dark]);
+      assert.deepEqual(await p.evaluate(sheet), [`Bab 2 ${BAB[babFor(5, 2)].nama} · Lebih cepat`, dark]);
       await p.shot(`${SHOTS}/60-lembar-${type}.png`);
     }
     // The real clock again: paused half way through the sheet, resumed, counted down. The road shows all the time.
@@ -830,6 +973,12 @@ const scenarios = {
       const [seen, flat, low] = [await p.evaluate(sheet), await p.evaluate(`game.view.scene.children.find(o => o.isInstancedMesh).material.uniforms.uDiam.value`), await p.evaluate(tall)];
       assert.deepEqual([seen, flat, low > 0.95], [null, 1, true], `${ticks}: ${low}`);
     }
+    // The rule of the new chapter goes first in the queue.
+    assert.equal(await p.evaluate(`document.getElementById('toast').innerText`), BAB[babFor(5, 2)].hint);
+    await p.evaluate(`(() => { game.run.obstacles = []; game.run.door.z = 1e9; for (let i = 0; i < 100; i++) game.step(game.run); })()`);
+    await p.evaluate(FRAMES);
+    await p.evaluate(`(() => { for (let i = 0; i < 90; i++) game.step(game.run); })()`);
+    await p.evaluate(FRAMES);
     assert.equal(await p.evaluate(`document.getElementById('toast').innerText`), 'Bab 2. Lebih cepat.');
     await p.evaluate(`window.__fade = []; delete game.loop.frame; game.run.dead = true; (() => { let from = 0; const f = now => { from ||= now; __fade.push([Math.round(now - from), +getComputedStyle(document.getElementById('result')).opacity * !document.getElementById('result').hidden, +getComputedStyle(document.getElementById('again')).opacity]); if (now - from < 1500) requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
     await sleep(1700);

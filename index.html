@@ -60,7 +60,8 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #hud i{font-style:normal}
 #reward small,#relics,#doors small{font-weight:600}
 @container (max-height:700px){#toast{left:8px;right:8px;padding:3px 6px;font-size:12px}#hud i{display:none}#relics span{font-size:15px}#doors{top:96px}#doors .icon{width:24px;height:24px}#doors em{font-size:20px}#doors div{padding:2px}#doors strong{font-size:15px}#doors small,#doors b{font-size:11px}}
-#pause{position:absolute;inset:0;z-index:4;display:grid;place-items:center;font-size:34px;text-align:center;color:var(--krem);background:#1e0a2888}
+/* Jeda muat satu baris dengan sisa sedikitnya 16px di tiap tepi, dari lebar 320. */
+#pause{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:0 16px;font-size:min(34px,7.9cqw);text-align:center;color:var(--krem);background:#1e0a2888}
 #flash{position:absolute;inset:0;background:var(--hazard);opacity:0}
 #flash.pulse{animation:flash .25s}
 @keyframes flash{from{opacity:.45}to{opacity:0}}
@@ -88,7 +89,8 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 /* Pita pembatas buku, sewarna syal pemain. */
 .screen :is(#go,#again){position:relative;isolation:isolate;width:min(290px,88%);min-height:66px;padding:0 0 4px;border:0;background:none;color:#fff3dd;font-family:Potongan,system-ui,sans-serif;font-size:30px;filter:drop-shadow(0 4px 0 #8f1f2b) drop-shadow(0 6px 5px #1e0a2866)}
 .screen :is(#go,#again)::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#e8524b,var(--syal) 30%,#cf3533);clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}
-.screen button:focus-visible{outline:3px solid var(--syal);outline-offset:2px}.screen :is(#go,#again):focus-visible{outline:none;text-decoration:underline 3px;text-underline-offset:5px}
+/* `ketik` di main.ts: masukan terakhir papan ketik. :focus-visible saja juga menyala sesudah sentuhan, karena game yang memfokuskan tombolnya. */
+.ketik .screen button:focus-visible{outline:3px solid var(--syal);outline-offset:2px}.screen button:focus{outline:none}.ketik .screen :is(#go,#again):focus-visible{outline:none;text-decoration:underline 3px;text-underline-offset:5px}
 #calm-label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
 #calm-label input{width:22px;height:22px;accent-color:var(--syal)}
 
@@ -100,7 +102,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #kata{margin-top:1.5cqw;padding:7px 14px;max-width:94%;color:var(--tinta);background:#f8e8cb;border-radius:4px;box-shadow:0 3px 0 #b98f63,0 6px 10px #1e0a2866;font-weight:600;transform-origin:50% 100%}
 #kata p{white-space:nowrap;font-size:min(16px,3.35cqw)}#title :is(.touch,.keys){font-weight:500;margin-top:2px}
 #title #go{margin:auto 0 2px;min-height:64px}
-#title #calm-label{color:var(--krem);text-shadow:0 1px 3px #1e0a28,0 0 6px #1e0a28;min-height:44px}
+#title #calm-label{color:var(--tinta);background:#f8e8cb;border-radius:4px;box-shadow:0 3px 0 #b98f63;padding:0 12px;margin-bottom:6px;min-height:44px}
 #title.rebah{pointer-events:none}
 #title.rebah h1 i{animation:rebah .34s calc(var(--u)*22ms) ease-in both}
 #title.rebah :is(#kata,#go,#calm-label){animation:rebah .22s ease-in both}

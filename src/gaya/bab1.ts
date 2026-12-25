@@ -1,4 +1,4 @@
-// Tempat Bab 1, "Pemakaman Senja": jalan ungu di antara nisan, pohon gundul berlentera, dan gerbang di depan bulan.
+// Tempat Bab 1, "Kuburan Senja", dipakai semua bab selama aturannya dicoba: jalan ungu di antara nisan, pohon gundul berlentera, dan gerbang di depan bulan.
 import * as THREE from 'three';
 import type { Tempat, Titik } from './bahan.ts';
 import { acak, balok, campur, kotak, Kriya, bintang, lebarkan, letak, lingkar, luas, muka, TAU, type P, type V3 } from './kertas.ts';
@@ -148,7 +148,7 @@ function langit() {
 export function bab1(): Tempat {
   const lilin: Tempat['lilin'] = [[], []], lentera: Tempat['lentera'] = [[], []];
   return {
-    nama: 'Pemakaman Senja', ruas: [ruas(0, lilin[0], lentera[0]), ruas(1, lilin[1], lentera[1])], langit: langit(), lilin, lentera,
+    ruas: [ruas(0, lilin[0], lentera[0]), ruas(1, lilin[1], lentera[1])], langit: langit(), lilin, lentera,
     terang: { kabut: 0x4c3566, dekat: 14, jauh: 62, benda: .1 }, gelap: { kabut: 0x120f26, dekat: 8, jauh: 40, benda: .75 },
     malam: [.3, .3, .5], langitMalam: [.13, .13, .27],
   };

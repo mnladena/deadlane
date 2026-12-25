@@ -15,6 +15,7 @@ export function t10(part: number, parts: number) {
         const rand = mulberry32(seed * 16 + combo);
         const s = createRun(seed);
         s.relics = [...relics];
+        s.onlyBab = 'kuburan'; // the other chapters have their own test, bab.ts
         const build = (type: RoomType) => {
           s.obstacles = []; // drop the room built before the relics were set
           s.coinItems = [];

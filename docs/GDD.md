@@ -2,6 +2,10 @@
 
 Status: CP2 selesai, 2026-12-25. Pemilik menilai v0.3 sudah seru, setelah dua kali menilai versi sebelumnya membosankan. Baru satu orang yang menilai; syarat 3 penguji untuk lulus ke CP3 belum terpenuhi. Semua angka adalah nilai awal untuk diuji.
 
+## Percobaan: lima bab (2026-12-25)
+
+Pemilik memilih lima bab untuk rilis pertama. Aturan khas tiap bab (R15 sampai R18) sudah bisa dimainkan dengan bentuk sementara, **sebagai percobaan sampai pemilik menilai tiap aturan: pakai, ubah, atau buang**. Rasa kontrol, `gap`, kecepatan, pintu, relic, dan horde tidak berubah. Bab 1 sama langkah demi langkah dengan v0.3.1. Hasil bot di bawah mengukur v0.3.1 dan belum diulang dengan aturan bab.
+
 ## Perubahan v0.3.1
 
 | Perubahan | Alasan |
@@ -105,12 +109,46 @@ Mulai (langsung lari) → ruangan → pilih pintu sambil lari → ruangan → �
 - Satu lantai = 3 ruangan. Tidak ada akhir; dungeon terus turun.
 - Ruangan pertama selalu jenis Aman, horde di tingkat 0, tanpa hadiah.
 
+## Bab
+
+Bukunya kumpulan cerita yang tidak jadi. Tiap bab cerita lain, dan zombienya tokoh yang dicoret dari cerita itu.
+
+| Bab | Di ujung jalan | Tokoh | Suasana | Aturan khas |
+|---|---|---|---|---|
+| Kuburan Senja | Gerbang dan bulan | Penghuni kubur | Ungu dan jingga senja (sudah ada) | Tidak ada. Tempat belajar |
+| Pasar Malam | Bianglala | Badut, penjual gulali | Biru malam, lampu bohlam jingga muda, tenda belang hijau kebiruan dan krem | R15 Lampu padam |
+| Sekolah Lama | Menara jam | Murid SMA putih abu-abu, guru | Jalannya papan tulis, garisnya kapur, langit hijau pucat | R16 Barisan |
+| Kampung Malam Jumat | Pohon beringin dan bulan purnama | Pocong | Tanah cokelat, rumah bambu, lampu teplok, pos ronda | R17 Pocong pindah jalur |
+| Halaman Kosong | Tangan penulis | Tokoh setengah digambar | Kertas krem dengan sketsa pensil, jalan diarsir | R18 Pena mengejar jalurmu |
+
+Warna jalannya ada di [ART.md](ART.md). Selama percobaan semua bab memakai pemandangan Bab 1.
+
+**Urutan.** Bab 1 selalu Kuburan Senja. Bab 2 sampai 4 berisi Pasar Malam, Sekolah Lama, dan Kampung Malam Jumat dalam urutan acak menurut Edisi. Bab 5 selalu Halaman Kosong. Sesudah itu berulang: ketiganya diacak lagi, lalu Halaman Kosong. Kuburan tidak kembali.
+
+- Kuburan di depan karena pemain baru belajar tanpa aturan tambahan.
+- Tiga bab tengah diacak supaya run berikutnya membawa urutan lain, dan pemain yang sering mati di Bab 2 tetap melihat ketiganya.
+- Halaman Kosong menutup putaran: di sana penulisnya sendiri yang mengejar, dan aturannya paling banyak menuntut keputusan.
+- Urutan dihitung dari seed dan nomor lantai dengan RNG sendiri.
+
+**Yang berlaku untuk semua aturan bab**
+
+- Tanpa input baru.
+- Satu kejadian di halaman pertama bab, dua di halaman lain. Tidak pernah di chunk pertama setelah pintu, dan sudah dimulai sebelum kartu pintu muncul. R17 berlaku terus-menerus, jadi tidak dihitung per kejadian.
+- Jumlah zombie tetap 5, 7, atau 9 menurut horde, termasuk zombie kejadian. Bila kejadiannya membawa lebih banyak, jumlah kejadian yang dipakai.
+- Barisan dan Pena memakai chunk sendiri; kepadatan pintunya dihitung dari chunk biasa yang tersisa. Pola jarang untuk Aman, pola padat untuk Harta, keduanya untuk Terkutuk.
+- Jaminan jalur lolos dan jalan yang menghantam semua zombie tetap berlaku, untuk Pena pada ketiga jalur yang mungkin dicoret di tiap kejadian.
+- Tempat dan waktunya dihitung simulasi dari letak pemain. Gambar hanya membaca.
+- Satu kalimat penjelasan, 2,8 dtk, sekali per run saat bab itu pertama kali dimasuki. Ia mendahului antrean, supaya sudah hilang saat bayangan pena paling awal muncul (2,9 dtk setelah pintu).
+
+**Mencoba satu bab:** `?bab=pasar`, `sekolah`, `kampung`, atau `kosong` memulai run di Bab 2 dengan bab itu, dan semua bab sesudahnya tetap bab itu. `?bab=kuburan` sama tanpa aturan khas, sebagai pembanding. Tanpa pelajaran; rekor dan simpanan lain tidak dibaca atau ditulis, kecuali opsi tenang. `&seed=` tetap berlaku.
+
 ## Istilah
 
 | Istilah | Arti |
 |---|---|
 | Bab, Halaman, Edisi | Nama di layar untuk lantai, ruangan, dan seed. Aturan di dokumen ini dan kode tetap memakai lantai, ruangan, dan seed |
-| Tempat | Pemandangan satu Bab. Baru ada satu, "Pemakaman Senja", dipakai semua Bab |
+| Tempat | Pemandangan satu Bab. Baru ada satu, "Kuburan Senja", dipakai semua Bab |
+| Kejadian (`strike`) | Satu kali aturan khas bab bekerja di sebuah ruangan |
 | Baris (`row`) | Satu irama rintangan, berisi 3 sel jalur |
 | `gap` | Waktu antarbaris dalam detik simulasi |
 | `hordeLevel` | 0 jauh, 1 dekat, 2 menempel |
@@ -140,7 +178,21 @@ Mulai (langsung lari) → ruangan → pilih pintu sambil lari → ruangan → �
 | R13 Horde menyusul | Masuk lantai 4 dan setiap lantai sesudahnya | `hordeLevel` +1, maksimum 2, setelah efek pintunya | "Horde menyusul!" | Seperti Harta berisik: bukan tersandung dan tidak pernah mematikan. Aman dari tingkat 1 berakhir di tingkat 1 |
 | R14 Pelajaran | Run dimulai dan pemain di perangkat ini belum pernah menghantam zombie | 3 dtk jalan kosong, satu baris zombie di ketiga jalur, jeda `doorAfter`, lalu ruangan pertama seperti biasa | "↑ Lompat!" besar mulai 1 dtk sebelum baris itu, hilang selama pemain melompat atau slide | Lihat Pelajaran |
 
-Urutan dalam satu langkah simulasi: input → gerak → koin → hantaman → tabrakan → titik bayar → pintu/lantai.
+**Aturan bab, percobaan sampai pemilik menilai**
+
+| ID | Kondisi dan input | Perubahan status | Umpan balik | Kasus batas |
+|---|---|---|---|---|
+| R15 Lampu padam (Pasar Malam) | Chunk 2 dan 3: pemain setengah baris di depan baris ketiga chunk itu | Jalan gelap sampai baris keempat lewat (+0,5 m). Rintangan dan badan zombie tidak terlihat; mata zombie, koin, tepi jalan, dan pemain terlihat. Di tiap baris gelap satu zombie berdiri di jalan yang lolos. Di baris pertama sesudah gelap, sel di jalur zombie terakhir itu kosong atau koin, tanpa zombie | Dua redup dalam 1,0 dtk sebelum padam, dengan bunyi; bunyi lain saat menyala | Tidak ada di ruangan Terkutuk. Selama jeda dan hitung mundur lampunya menyala. Opsi tenang: satu redup halus. Gelap berakhir di sambungan chunk, yang selalu bisa dilewati dari jalur mana pun; pemain yang mengikuti mata punya satu baris untuk melihat jalan lagi |
+| R16 Barisan (Sekolah Lama) | Chunk 2 dan 4 (halaman pertama: 2 atau 3) | Lima zombie di satu jalur berjarak setengah `gap`; satu `gap` sesudahnya jalur itu ditutup dinding | Lima hantaman beruntun, jeda gambarnya 20 ms | Tiap zombie dihitung sendiri: keluar di tengah barisan memutus rantai. Kedua jalur lain bisa dilewati tanpa menyentuh barisan |
+| R17 Pocong (Kampung Malam Jumat) | Selalu | Semua zombie pocong. Yang punya sel kosong atau koin di sebelahnya bolak-balik antara dua jalur itu; yang lain melompat di tempat. Mendarat bersama sekali tiap `gap`, satu loncatan 0,2 dtk, yang terakhir selesai 0,4 dtk sebelum pemain tiba | Kentongan "tok" tiap mendarat | Tabrakan dan hantaman hanya di jalur terakhirnya. Halaman pertama: hanya setiap pocong kedua yang punya tempat yang pindah jalur, mulai dari yang pertama |
+| R18 Pena (Halaman Kosong) | Chunk 2 dan 4 (halaman pertama: 2 atau 3) | Bayangan mengikuti pemain sejak 2,2 dtk sebelum tinta. Pada 1,2 dtk jalur tempat badan pemain berada terkunci (jalur terdekat, seperti garis pintu). Pena turun 0,3 dtk, lalu menarik tinta 0,5 dtk sepanjang tiga baris. Semua di jalur itu hilang | Garis bidik merah tipis dari kaki pemain ke bayangan: putus-putus dan mengikuti badannya, lalu utuh dan diam di jalur sasaran saat terkunci, hilang setelah tinta selesai. Bunyi saat terkunci dan saat menggores | Usapan yang belum memindahkan badan lebih dari setengah jalur tidak mengubah sasaran. Yang dicoret tidak memutus rantai. Menginjak tinta di tanah atau saat slide = tersandung biasa, paling banyak sekali per coretan; di udara tidak. Pena dan tinta terlihat di ruangan gelap |
+
+- **Contoh lampu**, lantai 2 (`gap` 0,8; 11,5 m/dtk): aba-aba mulai 1,0 dtk sebelum padam. Zombie pertama 0,4 dtk setelah padam, zombie kedua 1,2 dtk. Lampu menyala pada 1,24 dtk, dan baris berikutnya datang 0,76 dtk kemudian (0,57 dtk di lantai 4 ke atas); di jalur zombie terakhir baris itu kosong atau koin.
+- **Contoh barisan**, lantai 2, `chain` 0: hantaman pada 0; 0,4; 0,8; 1,2; dan 1,6 dtk. Nilainya 1 + 2 + 3 + 4 + 5 = 15, dan dindingnya datang pada 2,4 dtk.
+- **Contoh pocong**, lantai 2: pemain di baris sebelumnya (0,8 dtk) melihat pocong di kiri. Pada 0,6 dtk ia meloncat, pada 0,4 dtk ia mendarat di tengah, dan di tengahlah ia dihantam.
+- **Contoh pena**, lantai 2: tiga baris = 2,4 dtk atau 27,6 m tinta. Bayangan muncul 25,3 m sebelum tinta, terkunci pada 13,8 m, dan tintanya selesai 4,6 m di depan pemain.
+
+Urutan dalam satu langkah simulasi: input → gerak → aturan bab → koin → hantaman → tabrakan → titik bayar → pintu/lantai.
 
 ### Pintu
 
@@ -213,7 +265,7 @@ Setiap relic maksimal satu, hilang saat mati.
 
 ## Dungeon
 
-Notasi sel: `.` kosong, `o` koin, `L` rendah (lompat), `H` tinggi (slide), `W` dinding (hindari), `Z` zombie (lompat atau slide). `Z` tidak ada di chunk; dipasang setelah ruangan jadi.
+Notasi sel: `.` kosong, `o` koin, `L` rendah (lompat), `H` tinggi (slide), `W` dinding (hindari), `Z` zombie (lompat atau slide), `B` dua zombie (di baris itu dan setengah baris sesudahnya; hanya di barisan). `Z` tidak ada di chunk; dipasang setelah ruangan jadi.
 
 ```text
 .  L  o
@@ -227,13 +279,14 @@ o  W  .
 - Setiap rangkaian, termasuk sambungan antar-chunk dan area pintu, wajib punya jalur lolos dari **semua** jalur awal. Pemeriksa menelusuri (baris, jalur, sisa slide) dengan relic yang aktif. Jantung Takut tidak dihitung sebagai syarat lolos. Pemeriksa lebih ketat dari game: paling banyak satu pindah jalur per baris.
 - Jika 20 percobaan gagal, pakai chunk cadangan yang kosong.
 - Pemeriksa yang sama membuktikan bahwa ruangan tetap bisa dilewati dengan `Z` terpasang dan bahwa ada jalan yang menghantam semua zombie dari jalur pemain saat masuk.
-- RNG terpisah untuk peta, pintu, dan zombie. Seed yang sama ditambah input yang sama menghasilkan run yang sama.
+- RNG terpisah untuk peta, pintu, zombie, dan aturan bab. Seed yang sama ditambah input yang sama menghasilkan run yang sama.
 
 ## Presentasi
 
 - **Kamera:** tetap di belakang pemain, menghadap depan.
 - **Zombie di jalur:** kepala kotak besar, badan bersobek, dan dua lengan tertekuk di siku dengan jari terbuka. Bergoyang pelan, lalu condong menerjang pada 0,5 dtk terakhir sebagai isyarat waktu.
-- **Hantaman:** zombie pecah menjadi lembar kertas yang beterbangan dan hilang dalam 0,6 dtk, dengan kilat kertas, jeda gambar 50 ms, dan sentakan kamera kecil. Jeda hanya memakai jam dinding: langkah simulasi berikutnya mulai lebih lambat, hasilnya sama.
+- **Hantaman:** zombie pecah menjadi lembar kertas yang beterbangan dan hilang dalam 0,6 dtk, dengan kilat kertas, jeda gambar 50 ms (20 ms di barisan), dan sentakan kamera kecil. Jeda hanya memakai jam dinding: langkah simulasi berikutnya mulai lebih lambat, hasilnya sama.
+- **Aturan bab (bentuk sementara):** pocong kain krem, pena 5 m, tinta merah, dan jalan yang meredup. Barisan memakai zombie biasa. Pecahan pocong yang dihantam masih pecahan zombie.
 - **Horde:** tujuh zombie berlari di belakang pemain. Tingkat 0 di luar layar; tingkat 1 kepala dan lengan tampak di tepi bawah; tingkat 2 tepat di belakang pemain. Dua yang terbesar mengapitnya, yang tepat di belakangnya merunduk lebih rendah, dan kepala paling tinggi setinggi lututnya. Maju cepat, tertinggal pelan. Tidak pernah menutupi jalur di depan pemain. Ditambah suara.
 - **Perisai:** cincin kertas putih di sekeliling badan; saat pecah, delapan pecahan putih, suara, dan kabar.
 - **Buku pop-up:** latar dan rintangan berdiri dari halamannya di depan pemain; rintangan sudah tegak sedikitnya 2,2 dtk sebelum sampai. Semuanya dihitung dari keadaan simulasi, jadi jeda membekukannya dan ulang tidak meninggalkan sisa.
@@ -241,7 +294,7 @@ o  W  .
 - **Mati:** dalam 0,6 dtk semua rebah, kedua sisi halaman menutup dan memudar menjadi kertas krem, lalu halaman "Tamat".
 - **Kartu pintu:** ikon, nama, efek, relic, dan hadiah besar berwarna koin bila lebih dari 0. Efek dihitung dari keadaan saat itu dengan aturan yang sama dengan pintunya: "Horde mundur", "Horde tetap", atau "Horde maju"; Harta didahului "Banyak koin,". Terkutuk selalu "Gelap", ditambah akibat hordenya bila R13 mengubahnya.
 - **Kabar kejadian** (tersandung, umpan terpakai, koin jatuh dalam angka, "Rantai putus" bila rantainya ≥5, "Perisai pecah!", "Horde menyusul!"): pil merah di baris kedua HUD, juga saat kartu tampil, 2,5 dtk. Garis pintu mengakhirinya, tetapi tidak sebelum 1,5 dtk.
-- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, lantai baru 2,2 dtk hanya pada opsi tenang, karena tanpa itu lembar bab sudah menulisnya): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
+- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, aturan bab 2,8 dtk paling depan, lantai baru 2,2 dtk hanya pada opsi tenang, karena tanpa itu lembar bab sudah menulisnya): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
 - **Layar judul:** halaman pertama buku. Dunianya terlihat penuh, pemain berdiri di jalan, dan DEADLANE berupa huruf kertas di depan bulan dengan satu huruf dicoret. Di bawahnya "Mereka dicoret dari cerita. Kini mereka mengejarmu." dan satu baris petunjuk sesuai alatnya: "Geser untuk pindah jalur, lompat, dan slide." di layar sentuh, "Panah atau WASD untuk pindah jalur, lompat, dan slide." di desktop. Tombol "Lari" berupa pita merah. Lari langsung mulai; hurufnya rebah sambil jalan.
 - **Layar hasil ("Tamat"):** gambar pemain yang dicoret, "Horde menangkapmu", koin, rekor, Bab dan halaman, Edisi, lama run, rantai terpanjang, dan deretan ikon pintu. Tombol "Lari lagi" (pita merah) dan "Edisi sama". Muat tanpa menggulir pada 320x568 dengan 13 pintu.
 - **Titik bayar:** garis terang melintang di tiga jalur. HUD menulis apa yang menunggu (`Di ujung: +30`), lalu hitungannya di samping angka koin (`+30 ×4 = 120`) dengan suara.
@@ -257,7 +310,7 @@ o  W  .
 - TypeScript, Three.js, Vite. Tanpa physics engine dan tanpa server.
 - Simulasi langkah tetap 1/60 dtk, terpisah dari rendering, input, dan penyimpanan.
 - Simpan di `localStorage` hanya skor terbaik (`deadlane.best`), sudah pernah menghantam (`deadlane.smashed`), sudah membaca penjelasan horde menempel (`deadlane.cling`), opsi tenang (`deadlane.calm`, ditulis saat pemain mengubahnya; tanpa itu ikut `prefers-reduced-motion`), dan koin run yang halamannya tersembunyi atau ditutup (`deadlane.cut`). Koin itu menjadi rekor saat game dibuka lagi jika lebih besar, lalu kuncinya dihapus; jika run berlanjut sampai mati, hanya hasil akhirnya yang berlaku. Skor yang bukan bilangan bulat aman atau negatif dianggap 0. Bila penyimpanan diblokir, rekor dan pelajaran tetap diingat selama halaman terbuka.
-- `src/view.ts` menggambar satu keadaan simulasi; `src/gaya/` berisi bentuk, bahan, dan tempat. Simulasi tidak tahu soal gambar. Tempat baru = satu berkas seperti `bab1.ts` yang ditambahkan ke daftar `TEMPAT`.
+- `src/view.ts` menggambar satu keadaan simulasi; `src/gaya/` berisi bentuk, bahan, dan tempat. Simulasi tidak tahu soal gambar. Tempat baru = satu berkas seperti `bab1.ts` yang ditambahkan ke daftar `TEMPAT`. `src/bab.ts` berisi nama, urutan, penjelasan, dan pola kejadian tiap bab; angkanya di `tuning.ts`. Gambar berurutan tiap aturan: `node --experimental-strip-types tools/bab-lembar.mjs` sesudah build ke `dist-dev`.
 - Huruf judul dan angka: Bagel Fat One (OFL), disimpan di `public/huruf` bersama lisensinya.
 - Anggaran: ≤60 draw call, ≤50 ribu segitiga, DPR maksimum 1,5, target 30 FPS stabil di Android RAM 2–4 GB. Belum diukur.
 
@@ -314,6 +367,10 @@ Urutan kerja, berhenti jika satu langkah gagal:
 | T21 (jeda) | Satu hantaman | Ukur jam dinding dan simulasi | Tertinggal 50 ms; opsi tenang 0 ms dan kamera diam |
 | T22 (R14) | 200 seed, dengan dan tanpa pelajaran | Bandingkan baris pelajaran, ruangan pertama, dan tiga ruangan sesudahnya | Tiga zombie pada 3 dtk, baris pertama 1,5 dtk sesudahnya, tulisan pada 2 dtk, berhenti pada 2,65 dtk. Ruangan, pintu, dan zombie sama |
 | T23 (R14) | Pelajaran, dari tiap jalur | Lompat atau slide pada setiap langkah yang mungkin; diam; terlalu awal | Rantai 1 dan tetap 1, tidak pernah tersandung. Tepat waktu: tanpa jeda. Diam atau terlalu awal: menunggu |
+| T25 (Bab 1) | 160 seed × kombinasi relic, bot yang kadang salah | Bandingkan tiap langkah dengan v0.3.1, di Bab 1 dan dengan `?bab=kuburan` sampai lantai 7 | Sama persis |
+| T26 (R15–R18) | 1.000 seed per bab; jenis pintu, horde, relic, halaman, dan lantai 2–7 bergiliran | Pemeriksa jalur dan bot sempurna. Pena: ketiga jalur sasaran, dan jalur bot sendiri. Lampu: juga bot yang selama gelap hanya tahu letak mata | 0 ruangan mustahil, 0 tersandung, 100% zombie yang tidak dicoret dihantam |
+| T27 (urutan bab) | 1.000 seed, tiga putaran | Baca urutannya | Sama untuk seed yang sama, keenam susunan merata, Kuburan hanya Bab 1 |
+| T28 (R15–R18) | Tiap `?bab=`, seed dan input sama | 30/60/120 Hz, jeda di tengah kejadian; di browser juga pindah tab, opsi tenang, dan ulang | Hasil sama. `npm run playtest` skenario "bab" |
 | T24 (R14, browser) | 390x844 dan 320x568, sentuhan dan jam asli | Diam 5 dtk, terlalu awal, slide, pindah jalur, ulang, muat ulang, `?baru`, `?seed=5`, jeda, pindah tab, penyimpanan diblokir | `npm run playtest` skenario "pelajaran", 0 galat console |
 
 **Contoh gagal lalu ulang:** ruangan Aman → Harta, horde naik (tingkat 1) → Terkutuk +15, tersandung dalam gelap (tingkat 2) → tergoda Harta ×4, tersandung sebelum titik bayar, hadiah hangus, mati → ketuk → lari lagi.

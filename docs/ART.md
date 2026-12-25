@@ -19,6 +19,17 @@
 | Langit, bulan | `6d4391` ke `c878a8`, `fddcae` | |
 | Kabut terang, gelap | `4c3566`, `120f26` | |
 
+### Empat bab baru (usulan, belum dinilai pemilik)
+
+| Bab | Jalan, garis | Suasana |
+|---|---|---|
+| Pasar Malam | `2b2a4f`, `b9c7dd` | Biru malam, lampu bohlam jingga muda, tenda belang hijau kebiruan dan krem |
+| Sekolah Lama | `2c4038`, `e6eee0` | Jalannya papan tulis, garisnya kapur, langit hijau pucat |
+| Kampung Malam Jumat | `4a3a2e`, `c9b28a` | Tanah cokelat, rumah bambu, lampu teplok, pos ronda |
+| Halaman Kosong | `4f4a5c`, `f3dfbd` | Kertas krem dengan sketsa pensil, jalan diarsir |
+
+Belang merah-krem tetap hanya rintangan dan kuning tetap hanya koin. Semua tokoh setinggi zombie sekarang. Bentuk sementara untuk mencoba aturannya: kain pocong `e9d9b8` dengan wajah `2a1a2c`, badan pena `f3e8d2`, tinta `a81c28` dengan guratan `e0343c`.
+
 Tempat baru mengganti baris Bab 1 saja. Jalannya harus tetap gelap: rintangan berbeda terang sedikitnya 15 (L*) dari sekitarnya.
 
 ## Bentuk dan tepi kertas

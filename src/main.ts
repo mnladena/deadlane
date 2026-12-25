@@ -2,9 +2,10 @@ import { createRun, lessonWaits, step, type GameEvent, type Run } from './sim.ts
 import { Loop } from './loop.ts';
 import { installInput } from './input.ts';
 import { TUNING } from './tuning.ts';
+import { BAB, type Bab } from './bab.ts';
 import { createView } from './view.ts';
 import { sound, suspendAudio, unlockAudio } from './audio.ts';
-import { $, clearMessages, drawHud, explainCling, pulse, showEvent, showResult } from './hud.ts';
+import { $, clearMessages, drawHud, explainBab, explainCling, pulse, showEvent, showResult } from './hud.ts';
 
 const BEST_KEY = 'deadlane.best';
 /** Coins of a run whose page was hidden or closed. Read once at the next start. */
@@ -22,6 +23,9 @@ const CLOSING = 0.6;
 const loop = new Loop();
 
 const params = new URLSearchParams(location.search);
+/** `?bab=pasar` tries one chapter: it starts there and stays there, without the lesson and without touching the record. */
+const babName = params.get('bab') ?? '';
+const trial = Object.hasOwn(BAB, babName) ? babName as Bab : null;
 /** `?baru` opens the page as a new player; the record stays. */
 const fresh = params.has('baru');
 let smashed = !fresh && load(SMASHED_KEY) === '1';
@@ -42,12 +46,13 @@ let best = 0; // remembered here too, because storage may be blocked
 let pressed = { x: 0, y: 0 };
 
 /** A fixed seed gets no lesson, so its runs stay comparable. */
-function newRun(seed: number) { return createRun(seed, !smashed && (fresh || !params.has('seed'))); }
+function newRun(seed: number) { return createRun(seed, !trial && !smashed && (fresh || !params.has('seed')), trial); }
 function newSeed() { return Math.floor(Math.random() * 1e9); }
 function load(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
-function save(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ } }
-function drop(key: string) { try { localStorage.removeItem(key); } catch { /* storage may be blocked */ } }
-function loadScore(key: string) { const n = Number(load(key)); return Number.isSafeInteger(n) && n > 0 ? n : 0; }
+/** A trial leaves nothing behind but the calm option. */
+function save(key: string, value: string) { if (trial && key !== CALM_KEY) return; try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ } }
+function drop(key: string) { if (trial) return; try { localStorage.removeItem(key); } catch { /* storage may be blocked */ } }
+function loadScore(key: string) { if (trial) return 0; const n = Number(load(key)); return Number.isSafeInteger(n) && n > 0 ? n : 0; }
 
 const sideways = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
 const imageLost = () => view.renderer.getContext().isContextLost();
@@ -68,6 +73,7 @@ function start(seed: number) {
   }
   $('result').hidden = true;
   clearMessages();
+  if (trial) explainBab(run);
   $('flash').classList.remove('pulse');
   unlockAudio();
 }
@@ -80,7 +86,7 @@ function finish() {
   best = Math.max(best, loadScore(BEST_KEY));
   const isBest = run.coins > best;
   if (isBest) save(BEST_KEY, String(best = run.coins));
-  showResult(run, best, isBest, resultLock);
+  showResult(run, best, isBest, resultLock, !!trial);
 }
 
 function present(e: GameEvent) {
@@ -98,8 +104,13 @@ function present(e: GameEvent) {
   else if (e === 'smash') {
     if (!smashed) { smashed = true; save(SMASHED_KEY, '1'); }
     sound.smash(Math.min(run.chain, TUNING.chainCap));
-    if (!calm.checked) { shake = Math.max(shake, 0.4); hold = 0.05; }
-  } else if (e === 'shield') sound.shield();
+    if (!calm.checked) { shake = Math.max(shake, 0.4); hold = run.obstacles.some(o => o.line && o.smashed !== undefined && run.tick - o.smashed < 8) ? 0.02 : 0.05; }
+  } else if (e === 'dip' || e === 'dark') sound.lamp(false);
+  else if (e === 'light') sound.lamp(true);
+  else if (e === 'tok') sound.tok();
+  else if (e === 'aim') sound.aim();
+  else if (e === 'draw') sound.scratch();
+  else if (e === 'shield') sound.shield();
   else if (e === 'shatter') {
     sound.shatter();
     if (!calm.checked) shake = 1;
@@ -138,6 +149,8 @@ window.addEventListener('focus', resume);
 window.addEventListener('pointerdown', resume);
 window.addEventListener('keydown', resume);
 window.addEventListener('resize', view.resize);
+// Buttons show their focus only to someone using the keyboard.
+for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => document.documentElement.classList.toggle('ketik', type === 'keydown'), true);
 $('calm-label').addEventListener('click', e => e.stopPropagation());
 const savedCalm = load(CALM_KEY);
 calm.checked = savedCalm ? savedCalm === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;

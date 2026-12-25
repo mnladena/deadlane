@@ -36,5 +36,10 @@ export const sound = {
   },
   shield: () => { tone('sine', 520, 1040, 0.25, 0.16); tone('triangle', 780, 1560, 0.4, 0.12); },
   shatter: () => { tone('square', 2400, 300, 0.18, 0.1); tone('sawtooth', 1500, 120, 0.4, 0.14); },
+  lamp: (on: boolean) => { tone('square', on ? 160 : 110, on ? 320 : 55, 0.09, 0.07); tone('sine', on ? 420 : 300, on ? 840 : 90, 0.16, 0.09); },
+  /** Kentongan: a hollow wooden knock. */
+  tok: () => { tone('triangle', 620, 420, 0.07, 0.22); tone('sine', 310, 250, 0.1, 0.16); },
+  aim: () => { tone('square', 990, 980, 0.05, 0.08); tone('triangle', 500, 160, 0.25, 0.16); },
+  scratch: () => { tone('sawtooth', 900, 2400, 0.25, 0.05); tone('sawtooth', 1500, 500, 0.5, 0.045); },
   horde: (level: number) => tone('sine', 75, 38, 0.16, 0.12 * level),
 };

@@ -9,6 +9,7 @@ import { STEP, TUNING, gapFor, speedFor, steps } from '../src/tuning.ts';
 /** A run with nothing on the track. */
 function empty(): Run {
   const s = createRun(1);
+  s.onlyBab = 'kuburan'; // the common rules, without those of a chapter
   s.obstacles = [];
   s.coinItems = [];
   s.door.z = Infinity;

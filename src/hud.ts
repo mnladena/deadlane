@@ -1,5 +1,6 @@
 // Every DOM read and write of the interface. Elements are fixed in index.html.
 import { hordeAfter, lessonCue, type GameEvent, type Relic, type Run } from './sim.ts';
+import { BAB } from './bab.ts';
 import type { RoomType } from './dungeon.ts';
 import { STEP, TUNING as T, steps } from './tuning.ts';
 
@@ -40,16 +41,24 @@ let news = { text: '', from: 0, until: 0 };
 let explanations: { text: string; left: number }[] = [];
 let lastTick = 0;
 let shieldExplained = false;
+const babExplained = new Set<string>();
 export function clearMessages() {
   news = { text: '', from: 0, until: 0 };
   explanations = [];
   lastTick = 0;
   shieldExplained = false;
+  babExplained.clear();
   $('toast').hidden = true;
 }
 const CLING = 'Horde menempel. Tersandung sekarang berarti mati.';
 /** Goes first in the queue, and drawHud drops it once it is no longer true. */
 export function explainCling() { explanations.unshift({ text: CLING, left: steps(3.5) }); }
+/** Once per run and chapter. First in the queue, and gone before the earliest strike: the pen's shadow comes 2.9 s after the door. */
+export function explainBab(s: Run) {
+  const { hint } = BAB[s.bab];
+  if (hint && !babExplained.has(s.bab)) explanations.unshift({ text: hint, left: steps(2.8) });
+  babExplained.add(s.bab);
+}
 function tell(text: string, s: Run, leaked = 0) {
   news = { text: leaked ? `${text} · −${leaked} koin` : text, from: s.tick, until: s.tick + NOTICE };
 }
@@ -112,7 +121,10 @@ export function showEvent(e: GameEvent, s: Run) {
   // The horde level in the news is stale behind the door.
   if (e === 'door') news.until = Math.min(news.until, Math.max(s.tick, news.from + NEWS_MIN));
   // The chapter sheet says it. Calm mode has no sheet, so there it stays a line of text.
-  if (e === 'floor' && $<HTMLInputElement>('calm').checked) explanations.push({ text: `Bab ${s.floor}. Lebih cepat.`, left: steps(2.2) });
+  if (e === 'floor') {
+    if ($<HTMLInputElement>('calm').checked) explanations.unshift({ text: `Bab ${s.floor}. Lebih cepat.`, left: steps(2.2) });
+    explainBab(s);
+  }
   if (e === 'shield' && !shieldExplained) {
     shieldExplained = true;
     explanations.push({ text: '▣ Perisai: menahan satu kali tersandung.', left: steps(3) });
@@ -132,10 +144,10 @@ export function pulse(id: string) {
 }
 
 /** `lock`: ms until the buttons work; they fade in over exactly that time. */
-export function showResult(s: Run, best: number, isBest: boolean, lock: number) {
+export function showResult(s: Run, best: number, isBest: boolean, lock: number, trial = false) {
   const seconds = Math.floor(s.tick * STEP);
   $('result-coins').textContent = String(s.coins);
-  $('result-best').textContent = isBest ? 'Rekor baru!' : `Rekor: ${best}`;
+  $('result-best').textContent = trial ? 'Percobaan, rekor tidak dicatat' : isBest ? 'Rekor baru!' : `Rekor: ${best}`;
   $('result-info').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · Rantai terpanjang: ${s.bestChain}`;
   $('result-place').textContent = `Bab ${s.floor}, halaman ${s.room % T.roomsPerFloor + 1} · Edisi ${s.seed}`;
   $('result-doors').innerHTML = s.choices.map(c =>
