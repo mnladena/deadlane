@@ -13,10 +13,12 @@ const CALM_KEY = 'deadlane.calm';
 /** Set once this device has smashed a zombie, and once it has been told what a clinging horde means. */
 const SMASHED_KEY = 'deadlane.smashed';
 const CLING_KEY = 'deadlane.cling';
-/** Taps meant for the run must not skip the result. Matches the button fade in index.html. */
-const RESULT_LOCK = 800;
+/** Taps meant for the run must not skip the result: its buttons work this many ms after death. */
+const UNLOCK_AFTER = 1300;
 const calm = $<HTMLInputElement>('calm');
 const view = createView($<HTMLCanvasElement>('view'));
+/** Seconds the book takes to close after death. Calm mode has no closing book: its last page fades in at once. */
+const CLOSING = 0.6;
 const loop = new Loop();
 
 const params = new URLSearchParams(location.search);
@@ -33,6 +35,9 @@ let hold = 0;
 let sinceDeath = 0;
 let beat = 0;
 let resultAt = 0;
+let resultLock = 0;
+/** Seconds spent on the title. The picture alone uses it. */
+let idle = 0;
 let best = 0; // remembered here too, because storage may be blocked
 let pressed = { x: 0, y: 0 };
 
@@ -56,7 +61,12 @@ function start(seed: number) {
   shake = hold = 0;
   beat = 0;
   phase = 'run';
-  $('title').hidden = $('result').hidden = true;
+  // The letters lie down while the run is already going.
+  if (!$('title').hidden) {
+    if (calm.checked) $('title').hidden = true;
+    else { $('title').classList.add('rebah'); setTimeout(() => { $('title').hidden = true; }, 600); }
+  }
+  $('result').hidden = true;
   clearMessages();
   $('flash').classList.remove('pulse');
   unlockAudio();
@@ -65,11 +75,12 @@ function start(seed: number) {
 function finish() {
   phase = 'result';
   resultAt = performance.now();
+  resultLock = UNLOCK_AFTER - sinceDeath * 1000;
   drop(CUT_KEY); // the final coins count, even when the pouch leaked since the page was hidden
   best = Math.max(best, loadScore(BEST_KEY));
   const isBest = run.coins > best;
   if (isBest) save(BEST_KEY, String(best = run.coins));
-  showResult(run, best, isBest);
+  showResult(run, best, isBest, resultLock);
 }
 
 function present(e: GameEvent) {
@@ -136,7 +147,7 @@ window.addEventListener('pointerdown', e => { if (e.isPrimary) pressed = { x: e.
 window.addEventListener('click', e => {
   // Keyboard clicks have detail 0 and no position.
   const dragged = e.detail > 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) >= TUNING.swipePixels;
-  if (dragged || (phase === 'result' && performance.now() - resultAt < RESULT_LOCK)) { e.preventDefault(); e.stopPropagation(); }
+  if (dragged || (phase === 'result' && performance.now() - resultAt < resultLock)) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 $('title').addEventListener('click', () => start(run.seed));
 $('result').addEventListener('click', () => start(newSeed()));
@@ -151,12 +162,16 @@ function frame(now: number) {
     const still = Math.min(hold, dt);
     hold -= still;
     loop.frame(dt - still, actions => { if (!lessonWaits(run, actions)) step(run, actions); });
-    if (run.dead) { phase = 'dying'; sinceDeath = 0; }
+    if (run.dead) { phase = 'dying'; sinceDeath = 0; if (calm.checked) finish(); }
     else if (run.hordeLevel > 0 && run.tick - beat > [0, 45, 24][run.hordeLevel]) { beat = run.tick; sound.horde(run.hordeLevel); }
-  } else if (phase === 'dying' && (sinceDeath += dt) > 0.5) finish();
+  } else if (phase === 'dying' && (sinceDeath += dt) > CLOSING) finish();
+  else if (phase === 'title') idle += dt;
   for (const e of run.events.splice(0)) present(e);
   shake = Math.max(0, shake - dt * 3);
-  view.draw(run, lessonWaits(run) ? 0 : loop.acc, shake);
+  view.draw(run, lessonWaits(run) ? 0 : loop.acc, shake, {
+    tenang: calm.checked, jeda: loop.paused || loop.countdown > 0, judul: idle,
+    tutup: phase === 'dying' || phase === 'result' ? Math.min(1, sinceDeath / CLOSING) : 0,
+  });
   drawHud(run, !loop.paused ? '' : imageLost() ? 'Gambar hilang. Menunggu pulih' : 'Jeda. Ketuk untuk lanjut', loop.countdown);
   if (!clingTold && phase === 'run' && !run.dead && run.hordeLevel === 2 && $('doors').hidden) {
     clingTold = true;

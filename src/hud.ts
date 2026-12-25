@@ -1,5 +1,5 @@
 // Every DOM read and write of the interface. Elements are fixed in index.html.
-import { hordeAfter, lessonCue, type DoorChoice, type GameEvent, type Relic, type Run } from './sim.ts';
+import { hordeAfter, lessonCue, type GameEvent, type Relic, type Run } from './sim.ts';
 import type { RoomType } from './dungeon.ts';
 import { STEP, TUNING as T, steps } from './tuning.ts';
 
@@ -7,7 +7,7 @@ export const $ = <E extends HTMLElement>(id: string) => document.getElementById(
 
 export const RELIC_TEXT: Record<Relic, { icon: string; name: string; info: string }> = {
   shoes: { icon: '»', name: 'Sepatu Licin', info: 'Menarik koin dari jalur sebelah. Slide lebih lama dan tidak bisa dibatalkan dengan lompat.' },
-  bait: { icon: '◆', name: 'Umpan Daging', info: 'Tersandung pertama tiap lantai diampuni, tapi ruangan berikutnya lebih padat.' },
+  bait: { icon: '◆', name: 'Umpan Daging', info: 'Tersandung pertama tiap Bab diampuni, tapi halaman berikutnya lebih padat.' },
   heart: { icon: '♥', name: 'Jantung Takut', info: 'Saat horde menempel, lompat menembus dinding. Aman tak lagi menghapus sisa horde.' },
   pouch: { icon: '▼', name: 'Kantong Bocor', info: 'Semua koin ×2. Tersandung menjatuhkan 10% koin.' },
 };
@@ -59,7 +59,7 @@ export function drawHud(s: Run, paused: string, countdown: number) {
   write('coins', String(s.coins));
   write('mult', `×${T.multipliers[s.hordeLevel]}`);
   write('horde-text', s.chain ? `Rantai ${s.chain}` : HORDE[s.hordeLevel]);
-  write('place', `Lantai ${s.floor} · Ruang ${s.room % T.roomsPerFloor + 1}/${T.roomsPerFloor}`);
+  write('place', `Bab ${s.floor} · Halaman ${s.room % T.roomsPerFloor + 1}/${T.roomsPerFloor}`);
   write('relics', (s.shield ? '<span class="shield">▣ <i>Perisai</i></span>' : '') + s.relics.map(r => {
     const spent = r === 'bait' && s.stumbledThisFloor;
     return `<span class="${spent ? 'spent' : ''}">${RELIC_TEXT[r].icon} <i>${RELIC_TEXT[r].name}</i></span>`;
@@ -74,7 +74,6 @@ export function drawHud(s: Run, paused: string, countdown: number) {
   const told = s.tick < news.until;
   $('noisy').hidden = s.dead || !(told || s.tick - s.noisyTick < NOTICE);
   write('noisy', told ? news.text : `Berisik! Koin kini ×${T.multipliers[s.hordeLevel]}`);
-  $('horde').classList.toggle('caught', s.dead);
   $('mult').dataset.level = String(s.hordeLevel);
 
   const near = !s.dead && s.door.z - s.z <= T.doorSight * s.speed;
@@ -100,7 +99,7 @@ export function drawHud(s: Run, paused: string, countdown: number) {
 
 export function showEvent(e: GameEvent, s: Run) {
   if (e === 'stumble') tell(`Tersandung! ${HORDE[s.hordeLevel]}`, s, s.leaked);
-  if (e === 'baited') tell('Umpan terpakai! Ruang depan padat', s, s.leaked);
+  if (e === 'baited') tell('Umpan terpakai! Depan lebih padat', s, s.leaked);
   if (e === 'broken' && s.lostChain >= 5) tell('Rantai putus', s);
   if (e === 'shatter') tell('Perisai pecah!', s);
   if (e === 'closing') tell('Horde menyusul!', s);
@@ -112,7 +111,8 @@ export function showEvent(e: GameEvent, s: Run) {
   }
   // The horde level in the news is stale behind the door.
   if (e === 'door') news.until = Math.min(news.until, Math.max(s.tick, news.from + NEWS_MIN));
-  if (e === 'floor') explanations.push({ text: `Lantai ${s.floor}. Lebih cepat.`, left: steps(2.2) });
+  // The chapter sheet says it. Calm mode has no sheet, so there it stays a line of text.
+  if (e === 'floor' && $<HTMLInputElement>('calm').checked) explanations.push({ text: `Bab ${s.floor}. Lebih cepat.`, left: steps(2.2) });
   if (e === 'shield' && !shieldExplained) {
     shieldExplained = true;
     explanations.push({ text: '▣ Perisai: menahan satu kali tersandung.', left: steps(3) });
@@ -131,24 +131,18 @@ export function pulse(id: string) {
   el.classList.add('pulse');
 }
 
-export function showResult(s: Run, best: number, isBest: boolean) {
+/** `lock`: ms until the buttons work; they fade in over exactly that time. */
+export function showResult(s: Run, best: number, isBest: boolean, lock: number) {
   const seconds = Math.floor(s.tick * STEP);
   $('result-coins').textContent = String(s.coins);
   $('result-best').textContent = isBest ? 'Rekor baru!' : `Rekor: ${best}`;
-  $('result-info').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · Lantai ${s.floor}, ruang ${s.room % T.roomsPerFloor + 1} · Seed ${s.seed}`;
-  $('result-chain').textContent = `Rantai terpanjang: ${s.bestChain}`;
-  $('result-count').textContent = s.choices.length ? countChoices(s.choices) : 'Belum melewati pintu';
+  $('result-info').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · Rantai terpanjang: ${s.bestChain}`;
+  $('result-place').textContent = `Bab ${s.floor}, halaman ${s.room % T.roomsPerFloor + 1} · Edisi ${s.seed}`;
   $('result-doors').innerHTML = s.choices.map(c =>
     `<li>${icon(c.type)}<span>×${T.multipliers[c.hordeBefore]}</span></li>`).join('');
   $('result').append($('calm-label')); // the same switch serves both screens
+  $('result').style.setProperty('--kunci', `${lock}ms`);
   $('result').hidden = false;
   $('result').scrollTop = 0;
   $('again').focus({ preventScroll: true });
-}
-
-export function countChoices(choices: readonly DoorChoice[]) {
-  return (['safe', 'treasure', 'cursed'] as const).map(t => {
-    const n = choices.filter(c => c.type === t).length;
-    return `${DOOR_NAME[t]} ${n} (${Math.round(100 * n / choices.length)}%)`;
-  }).join(' · ');
 }

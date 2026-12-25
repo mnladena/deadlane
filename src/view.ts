@@ -1,162 +1,146 @@
-// Draws a Run. Never changes it. All meshes are created once and reused by every run.
+// Menggambar satu Run sebagai buku pop-up. Hanya membaca keadaan simulasi: jeda membekukan gambar dan ulang tidak meninggalkan sisa.
 import * as THREE from 'three';
-import type { ObstacleKind, Run } from './sim.ts';
-import type { RoomType } from './dungeon.ts';
+import type { Run } from './sim.ts';
 import { STEP, TUNING as T, steps } from './tuning.ts';
+import { Kawanan, bahanKertas, bahanKilau, berdiri, buatSeragam, pakaiTempat, type Tempat } from './gaya/bahan.ts';
+import { Kriya, buatSerat } from './gaya/kertas.ts';
+import { benda as buatBenda, efek } from './gaya/benda.ts';
+import { bab1 } from './gaya/bab1.ts';
 
-export const LANE = 1.6;
-const HAZARD = 0xff4a3d;
-const COIN = 0xffd23f;
-const DOOR_COLOR: Record<RoomType, number> = { safe: 0x4fd18b, treasure: COIN, cursed: 0xb06bff };
-const FLESH = 0xc3cda4;
-/** Seconds a smashed zombie, its splinters and a broken shield stay in the air. */
-const FLIGHT = 0.6;
-const FOG = [0x14161f, 0x1c1426, 0x0f2024, 0x261616, 0x1a1f12];
-const box = new THREE.BoxGeometry(1, 1, 1);
+const LANE = 1.6, FLIGHT = 0.6, RUAS = 10;
+/** Tempat tiap Bab, berurutan; Bab sesudah yang terakhir memakai yang terakhir. */
+const TEMPAT: Tempat[] = [bab1()];
+/** Lembar bab: detik masuk, lalu dibalik. */
+const LEMBAR = [.2, .3];
 
-function pool(scene: THREE.Scene, color: number, count: number, fog = true) {
-  const mesh = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color, fog }), count);
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  const m = new THREE.Matrix4();
-  let n = 0;
-  return {
-    begin() { n = 0; },
-    put(x: number, y: number, z: number, sx: number, sy: number, sz: number) {
-      if (n < count) mesh.setMatrixAt(n++, m.makeScale(sx, sy, sz).setPosition(x, y, z));
-    },
-    /** Same, but placed inside `parent`. */
-    part(parent: THREE.Matrix4, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
-      if (n < count) mesh.setMatrixAt(n++, m.makeScale(sx, sy, sz).setPosition(x, y, z).premultiply(parent));
-    },
-    end() { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; },
-  };
+export interface Halaman {
+  /** Tanpa guncangan dan kilat: tidak ada yang rebah, berdiri, atau dibalik. */
+  tenang?: boolean;
+  /** 0..1: buku menutup setelah pemain mati. */
+  tutup?: number;
+  /** Jeda atau hitung mundur: jalannya harus terlihat. */
+  jeda?: boolean;
+  /** Detik yang sudah dilewati di layar judul; hanya menggerakkan syal dan nyala. */
+  judul?: number;
 }
 
 export function createView(canvas: HTMLCanvasElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  renderer.setClearColor(0xf3dfbd); // halaman di balik kedua sisi yang menutup
   const scene = new THREE.Scene();
-  const fog = new THREE.Fog(FOG[0], 20, 55);
-  scene.fog = fog;
-  const background = new THREE.Color(FOG[0]);
-  scene.background = background;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 2.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(2, 6, 5);
-  scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(60, 0.5, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(60, 0.5, 0.1, 140);
   camera.position.set(0, 5.5, 7);
   camera.lookAt(0, 0.5, -8);
+  const u = buatSeragam(), serat = buatSerat(), b = buatBenda();
+  const latar = bahanKertas(u, 1, serat), benda = bahanKertas(u, .1, serat), polos = bahanKertas(u, 0, serat);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(LANE * 3, 200), new THREE.MeshLambertMaterial({ color: 0x3a3f52 }));
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), new THREE.MeshBasicMaterial({ color: 0x0a0b10 }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
-  scene.add(shadow);
-  const body = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ color: 0x5ec8ff }));
-  scene.add(body);
-  const shell = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 }));
-  body.add(shell);
+  const semua: Kawanan[] = [];
+  const buat = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const k = new Kawanan(scene, g, m, n); semua.push(k); return k; };
+  let tempat = TEMPAT[0];
+  const langit = new THREE.Mesh(tempat.langit, polos);
+  langit.position.z = -120;
+  scene.add(langit);
+  const ruas = tempat.ruas.map(g => buat(g, latar, 6));
+  const L = buat(b.L, benda, 24), H = buat(b.H, benda, 24), W = buat(b.W, benda, 24), koin = buat(b.koin, benda, 120), sinar = buat(b.sinar, benda, 60);
+  const zombie = b.zombie.map(g => buat(g, benda, 24)), lengan = b.lengan.map(g => buat(g, benda, 35)), mata = buat(b.mata, polos, 40);
+  for (const k of [...zombie, ...lengan, mata]) k.mesh.name = 'zombie'; // dicari tools/playtest.mjs
+  for (const k of [L, H, W]) k.mesh.name = 'rintangan';
+  const pintu = { safe: buat(b.pintu.safe, polos, 2), treasure: buat(b.pintu.treasure, polos, 2), cursed: buat(b.pintu.cursed, polos, 2) };
+  const bayar = buat(b.bayar, polos, 1), kaca = buat(b.kaca, polos, 12);
+  const badan = buat(b.badan, polos, 1), tangan = buat(b.tangan, polos, 2), kaki = buat(b.kaki, polos, 2), syal = buat(b.syal, polos, 14);
+  const bayang = buat(b.bayang, latar, 40);
+  const kilau = buat(new Kriya().polos(o => o.quad([-.5, -.5, 0], [.5, -.5, 0], [.5, .5, 0], [-.5, .5, 0], 0x6c320c)).build(), bahanKilau(u), 40);
+  const { hantam, perisai, debu } = efek((g, n) => buat(g, polos, n), b.lengan[0]);
+  // Dari dekat ke jauh, supaya titik yang tertutup tidak dihitung dua kali.
+  for (const k of semua) k.mesh.renderOrder = k.mesh.material === latar ? 3 : k.mesh.material === benda ? 2 : 1;
+  langit.renderOrder = 4;
 
-  const stone = pool(scene, 0x565d78, 80);
-  const lines = pool(scene, 0x5b6280, 60);
-  const hazard = pool(scene, HAZARD, 220);
-  const coins = pool(scene, COIN, 120);
-  const dust = pool(scene, 0xa9a290, 6);
-  const black = pool(scene, 0x08090d, 12, false);
-  const doors: Record<RoomType, ReturnType<typeof pool>> = {
-    safe: pool(scene, DOOR_COLOR.safe, 8, false),
-    treasure: pool(scene, DOOR_COLOR.treasure, 12, false),
-    cursed: pool(scene, DOOR_COLOR.cursed, 8, false),
-  };
-  const flesh = pool(scene, FLESH, 140);
-  const rags = pool(scene, 0x5f6b4c, 40);
-  const eyes = pool(scene, 0xffffff, 60, false);
-  const glass = pool(scene, 0xffffff, 10, false);
-  const pools = [stone, lines, hazard, coins, dust, black, flesh, rags, eyes, glass, ...Object.values(doors)];
+  // Benda di jalan rebah ke belakang pada kakinya dan memipih seperti kertas; tegak = 1 tidak mengubah apa pun.
+  const rebah = (q: number) => (q - 1) * Math.PI / 2, tebal = (q: number) => Math.min(1, .15 + .85 * q), angkatRebah = (q: number) => .05 * Math.max(0, 1 - q);
 
-  function putDoor(type: RoomType, lane: number, z: number) {
-    const x = (lane - 1) * LANE, p = doors[type];
-    black.put(x, 1.3, z, LANE, 2.6, 0.1);
-    p.put(x - 0.7, 1.3, z, 0.14, 2.6, 0.3);
-    p.put(x + 0.7, 1.3, z, 0.14, 2.6, 0.3);
-    p.put(x, 2.6, z, LANE - 0.06, 0.16, 0.3);
-    // Shapes differ, not just colours: plus, stack of coins, skull.
-    if (type === 'safe') { p.put(x, 3.5, z, 1.2, 0.4, 0.2); p.put(x, 3.5, z, 0.4, 1.2, 0.2); }
-    else if (type === 'treasure') for (const i of [0, 1, 2]) p.put(x, 3.08 + i * 0.4, z, 1.2 - i * 0.25, 0.28, 0.2);
-    else {
-      p.put(x, 3.7, z, 1.1, 0.8, 0.2);
-      p.put(x, 3.15, z, 0.6, 0.35, 0.2);
-      black.put(x - 0.25, 3.65, z + 0.1, 0.25, 0.3, 0.1);
-      black.put(x + 0.25, 3.65, z + 0.1, 0.25, 0.3, 0.1);
-    }
+  const lembar = document.getElementById('lembar')!, [judulBab, isiBab] = lembar.children;
+  /** Halaman yang lembarnya sudah dipotong jeda; tidak muncul lagi di tengah jalan setelah hitung mundur. */
+  let dilewati: { run: Run; room: number } | null = null;
+  function putLembar(s: Run, sejak: number, h: Halaman) {
+    const awal = !s.dead && s.room > 0 && s.room % T.roomsPerFloor === 0 && sejak < LEMBAR[0] + LEMBAR[1];
+    if (awal && h.jeda) dilewati = { run: s, room: s.room };
+    lembar.hidden = !awal || !!h.tenang || (dilewati?.run === s && dilewati.room === s.room);
+    if (lembar.hidden) return;
+    const masuk = Math.min(1, sejak / LEMBAR[0]), balik = Math.max(0, (sejak - LEMBAR[0]) / LEMBAR[1]);
+    judulBab.textContent = `Bab ${s.floor}`;
+    isiBab.textContent = `${tempatBab(s.floor).nama} · Lebih cepat`;
+    lembar.classList.toggle('tinta', s.roomType === 'cursed');
+    lembar.style.transform = `perspective(280cqw) translateX(${108 * (1 - masuk) ** 2}%) rotateY(${-42 * (1 - masuk) - 175 * balik * balik}deg)`;
+  }
+  const tempatBab = (floor: number) => TEMPAT[Math.min(floor, TEMPAT.length) - 1];
+  function pasang(t: Tempat) {
+    if (t === tempat) return;
+    tempat = t;
+    langit.geometry = t.langit;
+    ruas.forEach((k, i) => { k.mesh.geometry = t.ruas[i]; });
   }
 
   const frame = new THREE.Matrix4(), angles = new THREE.Euler(), size3 = new THREE.Vector3();
-  /** Turns around `pivot` metres above the feet. Faces the camera; `ry` = PI faces the player. */
-  function putZombie(x: number, y: number, z: number, rx: number, ry: number, rz: number, { pivot = 0, scale = 1, solid = true, arms = 0 } = {}) {
-    frame.makeRotationFromEuler(angles.set(rx, ry, rz, 'YXZ')).setPosition(x, y + pivot, z).scale(size3.setScalar(scale));
-    for (const side of [-1, 1]) {
-      eyes.part(frame, side * 0.12, 1.32 - pivot, 0.24, 0.14, 0.12, 0.04);
-      if (solid) flesh.part(frame, side * 0.33, 0.95 - pivot + side * arms, 0.42, 0.17, 0.17, 0.8);
-    }
+  function putZombie(id: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, { solid = true, arms = 0, tegak = 1 } = {}) {
+    frame.makeRotationFromEuler(angles.set(rx + rebah(tegak), ry, rz, 'YXZ')).setPosition(x, y + angkatRebah(tegak), z).scale(size3.set(1, 1, tebal(tegak)));
+    mata.put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame);
     if (!solid) return;
-    rags.part(frame, 0, 0.52 - pivot, 0, 0.62, 1.04, 0.36);
-    flesh.part(frame, 0, 1.28 - pivot, 0, 0.46, 0.46, 0.46);
+    for (const i of [0, 1]) { const side = i ? 1 : -1; lengan[i].put(side * .34, .93 + side * arms, .04, 1, 1, 1, side * arms * 2.5 - .12, side * .12, 0, frame); }
+    zombie[id % 2].put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame);
   }
 
-  /** Little boxes thrown out from a point, `age` seconds ago. */
-  function burst(p: ReturnType<typeof pool>, x: number, y: number, z: number, age: number) {
-    const size = 0.2 * (1 - age / FLIGHT);
-    for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4 + 0.4, v = 3 + i % 3;
-      p.put(x + Math.cos(a) * v * age, y + (Math.sin(a) * v + 2) * age - 8 * age * age, z + (i % 2) * age, size, size, size);
-    }
-  }
-
-  /** Knocked up and out over the nearest wall, staying ahead of the player for as long as it is seen. */
-  function putSmashed(lane: number, z: number, age: number) {
-    const x = (lane - 1) * LANE, side = lane - 1 || (Math.floor(z) % 2 ? 1 : -1);
-    const t = age / FLIGHT, out = 1 - (1 - t) ** 3;
-    putZombie(x + (side * 4.4 - x) * out, 2.6 * Math.sin(t * 2), -T.hitDepth - 5 * out, -9 * t, 0, -side * 7 * t, { pivot: 0.75, scale: 1 - t ** 3 });
-    burst(flesh, x, 1, -T.hitDepth, age);
-  }
-
-  /** What the last frame showed, so the horde and the shield can move on from there. */
   let shown: { run: Run | null; time: number; z: number; x: number; shield: boolean; broke: number };
-  /** Where the bottom edge of the screen meets the ground. */
   let edge = 2;
   function putHorde(s: Run, time: number) {
-    // Level 0 is out of sight, 1 lifts heads and arms over the bottom edge, 2 is at the player's back.
-    const target = [edge + 3.2, edge + 0.75, 2.1][s.hordeLevel];
+    const target = [edge + 3.2, edge + 0.75, 2.75][s.hordeLevel];
     if (shown?.run !== s) shown = { run: s, time, z: target, x: s.x, shield: s.shield, broke: -Infinity };
     const dt = time - shown.time;
     shown.time = time;
     shown.z += (target - shown.z) * (1 - Math.exp(-dt * (target < shown.z ? 7 : 1.5)));
     shown.x += (s.x - shown.x) * (1 - Math.exp(-dt * 10));
-    // The nearest two flank the player as the camera sees it, so the body between them stays visible in every lane.
-    const mid = (shown.x - 1) * LANE * (1 - shown.z / camera.position.z);
-    [[mid - 0.8, 0], [mid + 0.8, 0], [-1.9, 0.7], [-0.95, 0.8], [0, 0.6], [0.95, 0.75], [1.9, 0.65]].forEach(([x, back], i) => {
+    // Tepat di belakang pemain merunduk; dua yang mengapitnya paling besar. Makin dekat, makin merunduk.
+    const mid = (shown.x - 1) * LANE * (1 - shown.z / camera.position.z), dekat = Math.min(1, Math.max(0, (edge + .75 - shown.z) / (edge + .75 - 2.75)));
+    [[mid - 1.05, 0, 0], [mid + 1.05, .05, 0], [mid, .15, .55], [mid - 2.1, .45, .1], [mid + 2.1, .5, .1], [mid - .55, 1.05, .35], [mid + .55, 1.1, .35]].forEach(([x, back, runduk], i) => {
       const run = time * 11 + i * 2.1;
-      putZombie(x, Math.abs(Math.sin(run)) * 0.1, shown.z + back, 0.2, Math.PI, Math.sin(run) * 0.08, { arms: Math.sin(run) * 0.08 });
+      putZombie(i, x, Math.abs(Math.sin(run)) * 0.08 - runduk * dekat, shown.z + back, 0.2, Math.PI, Math.sin(run) * 0.08, { arms: Math.sin(run) * 0.08 });
     });
     if (shown.shield && !s.shield) shown.broke = time;
     shown.shield = s.shield;
-    const age = time - shown.broke;
-    if (age < FLIGHT) burst(glass, (s.x - 1) * LANE, 1, 0, age);
+    const age = time - shown.broke, size = 1 - age / FLIGHT;
+    if (age < FLIGHT) for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + 0.4, v = 3 + i % 3;
+      kaca.put((s.x - 1) * LANE + Math.cos(a) * v * age, 1 + (Math.sin(a) * v + 2) * age - 8 * age * age, (i % 2) * age, size, size, size, age * 9 + i, i, a);
+    }
   }
 
-  function putObstacle(lane: number, z: number, kind: ObstacleKind) {
-    const x = (lane - 1) * LANE;
-    if (kind === 'L') hazard.put(x, 0.3, z, 1.35, 0.6, 0.6);
-    else if (kind === 'W') hazard.put(x, 1.3, z, 1.35, 2.6, 0.6);
-    else {
-      hazard.put(x, 1.75, z, 1.35, 1.1, 0.6);
-      stone.put(x - 0.72, 1.15, z, 0.1, 2.3, 0.3);
-      stone.put(x + 0.72, 1.15, z, 0.1, 2.3, 0.3);
+  /** `hias` menggerakkan syal; `diam` = berdiri di layar judul. */
+  function putHero(s: Run, time: number, hias: number, diam: boolean) {
+    const p = s.air / steps(T.jumpTime), air = s.air > 0, slide = s.slide > 0;
+    const y = air ? 1.3 * (1 - (2 * p - 1) ** 4) : 0, x = (s.x - 1) * LANE, run = time * 14;
+    // Di layar judul ia berdiri sedikit di depan, supaya kakinya tidak tertutup tombol, lalu mundur ke tempatnya selama .4 detik pertama.
+    const maju = hias > time ? .9 * Math.max(0, 1 - time / .4) ** 2 : 0;
+    bayang.put(x, 0.022, (slide ? -.1 : 0) - maju, .5 * (1 - y * 0.35), 1, .42 * (1 - y * 0.35) * (slide ? 1.6 : 1));
+    if (s.immune !== 0 && Math.floor(s.immune * STEP * 10) % 2) return;
+    // Slide: menukik rebah ke depan, jadi punggung dan tasnya tetap terlihat.
+    const lean = slide ? -1.32 : air ? -.12 : diam ? 0 : -.16;
+    frame.makeRotationFromEuler(angles.set(lean, 0, (s.x - s.lane) * 0.35, 'YXZ'))
+      .setPosition(x, slide ? .2 : y + (air ? 0 : Math.abs(Math.sin(run)) * .06), slide ? .7 : .08 - maju);
+    badan.put(0, 0, 0, 1, 1, 1, 0, air || slide ? 0 : Math.sin(run) * .1, 0, frame);
+    for (const side of [-1, 1]) {
+      const w = Math.sin(run) * side;
+      kaki.put(side * .15, .46, 0, 1, air ? .72 : 1, 1, slide ? -.12 * side : air ? (side > 0 ? 1.5 : -1.15) : w * 1.05, 0, air ? side * .25 : 0, frame);
+      tangan.put(side * .27, .93, 0, 1, 1, 1, slide ? 2.7 : air ? .5 : -w * 1.0, 0, side * (air ? 1.9 : slide ? .3 : .28), frame);
+      // Syal: dua ekor, tiap ekor rantai kepingan yang menyusul keping di depannya, berkibar ke kiri.
+      // Saat slide badannya rebah, jadi ekornya terangkat dari punggung dan menyabet ke samping.
+      let sx = -.12, sy = 1.08 - (side > 0 ? .05 : 0), sz = .16;
+      for (let i = 0; i < 6; i++) {
+        const wave = Math.sin(hias * (slide ? 21 : 13) - i * .95 + side), pitch = slide ? -.35 - i * .1 + wave * .3 : (side > 0 ? .1 : .42) - (diam ? .5 : 0) + wave * (diam ? .2 : .34) - (air ? .8 * (p - .5) : 0);
+        const yaw = slide ? (side > 0 ? -.75 : -1.25) + wave * .5 : (side > 0 ? -.35 : -.8) - (diam ? .5 : 0) + Math.cos(hias * 9 - i * .8 + side) * .28;
+        syal.put(sx, sy, sz, 1.05 - i * .05, 1, 1, -pitch, yaw, 0, frame);
+        sx += Math.sin(yaw) * Math.cos(pitch) * .165; sy += Math.sin(pitch) * .165; sz += Math.cos(yaw) * Math.cos(pitch) * .165;
+      }
     }
+    if (s.shield) perisai(x, slide ? .45 : y + .8, time, slide);
   }
 
   function resize() {
@@ -165,75 +149,63 @@ export function createView(canvas: HTMLCanvasElement) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Keep all three lanes on screen whatever the portrait aspect ratio is.
     const half = Math.max(0.32 / camera.aspect, Math.tan(Math.PI / 6));
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(half));
     camera.updateProjectionMatrix();
     edge = camera.position.z - camera.position.y / Math.tan(Math.atan(half) + Math.atan(1 / 3));
   }
 
-  function draw(s: Run, ahead: number, shake: number) {
-    // `ahead` is the unspent part of a step: smooth motion on displays that are not 60 Hz.
+  function draw(s: Run, ahead: number, shake: number, h: Halaman = {}) {
     const z = s.dead ? s.z : s.z + ahead * s.speed;
-    const time = s.tick * STEP + (s.dead ? 0 : ahead);
+    const time = s.tick * STEP + (s.dead ? 0 : ahead), hias = time + (h.judul ?? 0), tutup = h.tenang ? 0 : h.tutup ?? 0;
     const dark = s.roomType === 'cursed';
-    fog.color.setHex(dark ? 0x07060b : FOG[(s.floor - 1) % FOG.length]);
-    background.copy(fog.color);
-    fog.near = dark ? 6 : 20;
-    fog.far = dark ? 34 : 55;
+    // Detik sejak garis pintu: halaman dimulai doorAfter detik sebelum baris pertamanya. Halaman pertama sudah terbuka.
+    const sejak = s.room > 0 ? Math.max(0, z - s.firstRowZ + T.doorAfter * s.speed) / s.speed : 99;
+    u.uLaju.value = s.speed; u.uHalaman.value = sejak; u.uDiam.value = h.tenang ? 1 : 0; u.uTutup.value = tutup;
+    putLembar(s, sejak, h);
+    // Tempat lama rebah dulu; yang baru dipasang saat semuanya rata, di balik lembar bab.
+    if (h.tenang || sejak >= .18) pasang(tempatBab(s.floor));
+    pakaiTempat(u, tempat, dark);
+    benda.uniforms.uBenda.value = (dark ? tempat.gelap : tempat.terang).benda;
+    const tegakDi = (d: number) => berdiri(u, d, 'benda');
+    // Kilau menempel pada lilin atau lentera yang ikut rebah.
+    const putKilau = (x: number, y: number, wz: number, engsel: number, k: number) => { const q = berdiri(u, -engsel, 'latar'), a = q * Math.PI / 2; if (q === 1) kilau.put(x, y, wz, k); else kilau.put(x, y * Math.sin(a), wz - y * Math.cos(a), k * Math.min(1, q)); };
     camera.position.x = shake * Math.sin(s.z * 9) * 0.25;
-    for (const p of pools) p.begin();
-    for (let i = 0; i < 14; i++) {
-      const wz = 5 - (i * 5 - z % 5);
-      lines.put(0, 0.01, wz, LANE * 3, 0.01, 0.08);
-      if (i % 2 === Math.floor(z / 5) % 2) for (const side of [-1, 1]) stone.put(side * (LANE * 1.5 + 0.5), 1.5, wz, 0.5, 3, 0.5);
+    for (const k of semua) k.begin();
+    // Ruas di belakang kamera dan ruas yang seluruhnya sudah ditelan kabut tidak digambar.
+    for (let i = Math.floor(z / RUAS); i <= Math.floor(z / RUAS) + 6; i++) {
+      const wz = z - i * RUAS, side = Math.abs(i % 2);
+      ruas[side].put(0, 0, wz);
+      tempat.lilin[side].forEach(([x, y, dz, k], j) => putKilau(x, y, wz + dz, wz + dz - .1, k * (dark ? .6 : 1) * (1 + .05 * Math.sin(hias * 11 + i * 3 + j))));
+      if (!dark) for (const [x, y, dz, k] of tempat.lentera[side]) putKilau(x, y, wz + dz, wz - 1.4, k);
     }
-    for (const side of [-0.5, 0.5]) lines.put(side * LANE, 0.012, -30, 0.05, 0.01, 90);
     for (const o of s.obstacles) {
-      const d = o.z - z;
+      const d = o.z - z, x = (o.lane - 1) * LANE;
       if (d <= -4 || d >= 60) continue;
-      const seen = !dark || d < T.darkSight * s.speed;
+      const seen = !dark || d < T.darkSight * s.speed, q = dark ? 1 : tegakDi(d);
       if (o.smashed !== undefined) {
         const age = time - o.smashed * STEP;
-        if (age < FLIGHT) putSmashed(o.lane, o.z, Math.max(0, age));
+        if (age < FLIGHT) hantam(Math.floor(o.z), x, o.lane - 1 || (Math.floor(o.z) % 2 ? 1 : -1), Math.max(0, age), -T.hitDepth, !tutup);
       } else if (o.kind === 'Z') {
-        // Sways, then lunges in the last half second: the cue for when to jump or slide.
         const lunge = Math.min(1, Math.max(0, (0.5 - d / s.speed) / 0.15)), sway = Math.sin(time * 4 + o.z);
-        putZombie((o.lane - 1) * LANE, 0, -d, 0.6 * lunge, sway * 0.12, sway * 0.09, { solid: seen, arms: sway * 0.05 });
-      } else if (seen) putObstacle(o.lane, -d, o.kind);
+        if (seen) bayang.put(x, 0.02, -d, .46 * Math.min(1, q), 1, .38 * Math.min(1, q));
+        putZombie(Math.floor(o.z), x, 0, -d, 0.6 * lunge, sway * 0.12, sway * 0.09, { solid: seen, arms: sway * 0.05, tegak: q });
+      } else if (seen) (o.kind === 'L' ? L : o.kind === 'H' ? H : W).put(x, angkatRebah(q), -d, 1, 1, tebal(q), rebah(q));
     }
     for (const c of s.coinItems) {
-      const d = c.z - z;
-      if (d < 60) coins.put((c.lane - 1) * LANE, 0.55, -d, 0.42, 0.42, 0.14);
+      const d = c.z - z, q = tegakDi(d), x = (c.lane - 1) * LANE, y = .05 + .5 * q;
+      if (d >= 60) continue;
+      koin.put(x, y, -d, 1, Math.max(.08, q), 1, 0, Math.sin(time * 4 + c.z * .5) * .9, 0);
+      if (d < 32 && q > .5) sinar.put(x, y, -d, 1, 1, 1, -.3, 0, Math.sin(time * 2 + c.z) * .2);
     }
-    const rewardAhead = s.rewardZ - z;
-    if (rewardAhead < 60) {
-      // Shares the treasure doors' pool because that one ignores fog, so the line stays clear in the dark.
-      const line = doors.treasure;
-      line.put(0, 0.03, -rewardAhead, LANE * 3, 0.03, 0.5);
-      for (const side of [-1, 1]) line.put(side * (LANE * 1.5 + 0.12), 0.7, -rewardAhead, 0.2, 1.4, 0.2);
-    }
-    const doorAhead = s.door.z - z;
-    if (doorAhead < (T.doorSight + 0.5) * s.speed) s.door.order.forEach((t, lane) => putDoor(t, lane, -doorAhead));
-    // Six puffs behind the feet, so nothing ahead is covered. Their age comes from the tick alone.
-    if (s.slide > 0) for (let i = 0; i < 6; i++) {
-      const age = (s.tick + i * 3) % 18 / 18, size = 0.3 * (1 - age) + 0.06;
-      dust.put((s.x - 1) * LANE + (i % 2 ? 1 : -1) * (0.25 + age * 0.35), 0.1 + age * 0.3, 0.7 + age * 0.9, size, size, size);
-    }
+    if (s.rewardZ - z < 60) bayar.put(0, 0, z - s.rewardZ, 1, Math.max(.05, tegakDi(s.rewardZ - z)), 1);
+    const doorAhead = s.door.z - z, qPintu = tegakDi(doorAhead);
+    if (doorAhead < (T.doorSight + 0.5) * s.speed) s.door.order.forEach((t, lane) => pintu[t].put((lane - 1) * LANE, angkatRebah(qPintu), -doorAhead, 1, 1, tebal(qPintu), rebah(qPintu)));
+    const diam = s.tick === 0 && !ahead;
+    if (!s.dead && !diam) debu((s.x - 1) * LANE, time, s.slide > 0, s.air > 0);
     putHorde(s, time);
-    for (const p of pools) p.end();
-
-    const p = s.air / steps(T.jumpTime);
-    const y = s.air > 0 ? 1.3 * (1 - (2 * p - 1) ** 4) : 0;
-    const h = s.slide > 0 ? 0.6 : 1.5;
-    body.scale.set(0.7, h, s.slide > 0 ? 1.1 : 0.5);
-    body.position.set((s.x - 1) * LANE, y + h / 2, 0);
-    body.rotation.z = (s.x - s.lane) * 0.35;
-    body.visible = s.immune === 0 || Math.floor(s.immune * STEP * 10) % 2 === 0;
-    shell.visible = s.shield;
-    shell.scale.set(1.5, 1.15, 1.6);
-    shadow.position.x = body.position.x;
-    shadow.scale.setScalar(1 - y * 0.35);
+    putHero(s, time, hias, diam);
+    for (const k of semua) k.end();
     renderer.render(scene, camera);
   }
 

@@ -3,98 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0a0b10">
+<meta name="theme-color" content="#2b1836">
 <link rel="icon" href="data:,">
+<link rel="preload" href="/huruf/BagelFatOne.woff2" as="font" type="font/woff2" crossorigin>
 <title>Deadlane</title>
 <style>
-:root{--safe:#4fd18b;--treasure:#ffd23f;--cursed:#c08aff;--hazard:#ff4a3d;--rot:#4d6b3c}
+@font-face{font-family:Potongan;src:url(/huruf/BagelFatOne.woff2) format("woff2");font-display:block}
+:root{--safe:#63d598;--treasure:#ffc93a;--cursed:#c79bff;--hazard:#d63c37;--label:#3c2149;--krem:#fbe9d3;--tinta:#4a2740;--syal:#d93b38;
+  --kertas:linear-gradient(90deg,#b98f63,#e6c79c 14px,#f3dfbd 30px,#f8e8cb 50%,#ecd2a9)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0a0b10;color:#fff;font:16px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#2b1836;color:#fff;font:16px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 /* cqw below follows the camera, which fits the lanes to the width of this box. */
 #app{position:relative;height:100vh;height:100dvh;max-width:62vh;margin:auto;overflow:hidden;container-type:size}
 #view{width:100%;height:100%;display:block}
 #app>:not(#view):not(.screen){pointer-events:none}
+/* Huruf potongan kertas: judul, angka besar, dan judul halaman. Teks kecil memakai huruf sistem. */
+:is(h1,#coins,#mult,#gain,#lesson,#pause,#lembar,#go,#again,#result-coins,.paid,#doors :is(strong,em)){font-family:Potongan,system-ui,sans-serif;font-weight:400}
 .safe{color:var(--safe)}.treasure{color:var(--treasure)}.cursed{color:var(--cursed)}
 
-#hud{position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto;display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-shadow:0 1px 3px #000}
+#hud{position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto;display:grid;grid-template-columns:1fr auto;gap:2px 12px}
+#hud,#gain,#lesson{text-shadow:0 2px 0 #3a1d45,0 0 5px #2b1236,0 3px 8px #2b1236}
+#app:has(#title:not([hidden],.rebah)) #hud{visibility:hidden}
 #top{grid-column:1/-1;display:flex;gap:8px;height:34px}
-#coins{font-size:34px;font-weight:800;line-height:1;color:var(--treasure)}
-#mult{font-size:34px;font-weight:800;line-height:1;text-align:right}
-#mult[data-level="1"]{color:#ff9d5c}#mult[data-level="2"]{color:var(--hazard)}
+#coins{font-size:34px;line-height:1;color:var(--treasure)}
+#mult{font-size:34px;line-height:1;text-align:right;color:var(--krem)}
+#mult[data-level="1"]{color:#ff9a4d}#mult[data-level="2"]{color:#ff6a5c}
 /* Two lines at most, the height of the coin number, so nothing below ever moves. */
 #reward{flex:1;min-width:0;align-self:center;text-align:center;font-size:14px;line-height:17px;white-space:nowrap;color:var(--treasure)}
-#reward small{display:block;font-size:12px;line-height:14px;color:#d5d8e6}
+#reward small{display:block;font-size:12px;line-height:14px;color:var(--krem)}
 #reward .paid{display:inline-block;font-size:clamp(13px,4.6cqw,18px);line-height:34px;transform-origin:left;animation:pop .3s}
 #reward:has(.paid){text-align:left}
 @keyframes pop{from{transform:scale(1.6)}}
 /* Takes the place of the second HUD line, at the same height, so the cards never move or get covered. */
-#noisy{grid-column:1/-1;justify-self:end;background:var(--hazard);border-radius:6px;padding:0 6px;font-size:clamp(11.5px,3.7cqw,14px);line-height:19px;font-weight:700;white-space:nowrap;text-shadow:none;animation:stretch .3s}
+#noisy{grid-column:1/-1;justify-self:end;background:var(--hazard);border-radius:4px;color:#fff3e2;padding:0 6px;font-size:clamp(11.5px,3.7cqw,14px);line-height:19px;font-weight:700;white-space:nowrap;text-shadow:none;animation:stretch .3s}
 #hud:has(#noisy:not([hidden])) :is(#place,#horde-text){display:none}
 @keyframes stretch{from{transform:scaleY(1.6)}}
-#place,#horde-text{font-size:14px;line-height:19px;color:#d5d8e6}
+#place,#horde-text{font-weight:700;font-size:14px;line-height:19px;color:var(--krem)}
 #horde-text{text-align:right}
 #relics{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;font-size:13px}
-#relics span{background:#000a;border:1px solid var(--cursed);border-radius:6px;padding:1px 6px}
-#relics .shield{border-color:#fff;background:#fff3}
+#relics span{background:var(--label);color:var(--krem);border:1px solid #c9a3b8;border-radius:6px;padding:1px 6px;text-shadow:none}
+#relics .shield{border-color:#fff;background:#6a4a7c}
 #relics .spent{opacity:.5;text-decoration:line-through}
 
 #doors{position:absolute;inset:118px 8px auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
-#doors div{display:flex;flex-direction:column;align-items:center;background:#0c0e16e6;border:2px solid;border-radius:10px;padding:6px 2px;line-height:1.2}
+#doors div{display:flex;flex-direction:column;align-items:center;background:var(--label);border:2px solid;border-radius:6px;box-shadow:0 3px 0 #22102c;padding:6px 2px;line-height:1.2}
 #doors span{display:flex;align-items:center;gap:4px}
-#doors em{font-style:normal;font-size:26px;font-weight:800;line-height:1;color:var(--treasure)}
-#doors div.on{background:#2b3048;outline:3px solid #fff}
-#doors strong{font-size:17px}#doors small,#doors b{font-size:12px;color:#fff}
+#doors em{font-style:normal;font-size:26px;line-height:1;color:var(--treasure)}
+#doors div.on{background:#69407c;outline:3px solid var(--krem)}
+#doors strong{font-size:17px}#doors small,#doors b{font-size:12px;color:var(--krem)}
 .icon{width:44px;height:44px;fill:currentColor}
 
-#toast{position:absolute;inset:auto 24px calc(50% + 38cqw);text-align:center;background:#000c;border-radius:10px;padding:8px 12px;font-weight:600;z-index:3}
-/* Above the zombies at every distance the lesson shows it. */
-#lesson{position:absolute;inset:auto 0 calc(50% + 43cqw);text-align:center;font-size:44px;font-weight:800;line-height:1;text-shadow:0 2px 6px #000}
+#toast{position:absolute;inset:auto 24px calc(50% + 38cqw);text-align:center;background:var(--label);color:var(--krem);border-radius:6px;padding:8px 12px;font-weight:600;z-index:3}
+/* Di atas zombie pada setiap jarak saat pelajaran menampilkannya. */
+#lesson{position:absolute;inset:auto 0 calc(50% + 43cqw);text-align:center;font-size:44px;line-height:1;color:var(--krem)}
 #hud i{font-style:normal}
+#reward small,#relics,#doors small{font-weight:600}
 @container (max-height:700px){#toast{left:8px;right:8px;padding:3px 6px;font-size:12px}#hud i{display:none}#relics span{font-size:15px}#doors{top:96px}#doors .icon{width:24px;height:24px}#doors em{font-size:20px}#doors div{padding:2px}#doors strong{font-size:15px}#doors small,#doors b{font-size:11px}}
-#pause{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:800;text-align:center;background:#0008}
+#pause{position:absolute;inset:0;z-index:4;display:grid;place-items:center;font-size:34px;text-align:center;color:var(--krem);background:#1e0a2888}
 #flash{position:absolute;inset:0;background:var(--hazard);opacity:0}
 #flash.pulse{animation:flash .25s}
 @keyframes flash{from{opacity:.45}to{opacity:0}}
 
-/* The hands that cover the screen once the horde has caught the player. Before that the horde is 3D. */
-#horde{position:absolute;inset:0;overflow:hidden}
-#horde svg{position:absolute;fill:var(--rot);stroke:#1d2a16;stroke-width:1.5;transition:transform .25s ease-out}
-.low{top:calc(50% + 64cqw);width:21cqw;height:32cqw;transform:translateY(60cqw)}
-.low:nth-of-type(even){margin-top:4cqw}
-.side{top:calc(50% - 22cqw);width:16cqw;height:24cqw}
-.side.l{left:0;transform:translateX(-20cqw) rotate(60deg)}
-.side.r{right:0;transform:translateX(20cqw) rotate(-60deg)}
-#horde.caught{z-index:4;background:#0b1008;transition:background .3s}
-#horde.caught .low{transform:translateY(-62cqw) scale(4.2)}
-#horde.caught .side.l{transform:translateX(18cqw) rotate(60deg) scale(3.4)}
-#horde.caught .side.r{transform:translateX(-18cqw) rotate(-60deg) scale(3.4)}
-
 /* At the player's shoulder, where one lane is about 32cqw wide; hud.ts sets --x. */
-#gain{position:absolute;top:calc(50% + 20cqw);left:calc(50% + var(--x,0px));min-width:18cqw;font-size:30px;font-weight:800;line-height:1;color:var(--treasure);text-shadow:0 2px 4px #000,0 0 2px #000;opacity:0}
+#gain{position:absolute;top:calc(50% + 20cqw);left:calc(50% + var(--x,0px));min-width:18cqw;font-size:30px;line-height:1;color:var(--treasure);opacity:0}
 #gain.pulse{animation:gain .7s ease-out}
 @keyframes gain{from{opacity:1;transform:scale(1.5)}25%{transform:none}60%{opacity:1}to{opacity:0;transform:translateY(-8cqw)}}
 
-.screen{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:20px;text-align:center;background:#080910d9;cursor:pointer;overflow:auto;touch-action:pan-y}
+/* Lembar bab: view.ts menggerakkannya. Bab yang dibuka ruangan gelap memakai lembar yang ketumpahan tinta. */
+#lembar{position:absolute;inset:-6% -8% -6% 0;z-index:4;transform-origin:0 50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;color:var(--tinta);background:linear-gradient(90deg,#d9b98f,#f0d9b4 5%,#f6e3c4 14%,#efd6b0 70%,#d9b98f);box-shadow:0 0 40px #1e0a2899;will-change:transform}
+#lembar::before{content:"";position:absolute;inset:9% 11% 9% 7%;border:3px dashed #b98f63;border-radius:14px}
+#lembar b{font-size:19cqw;font-weight:400;line-height:1}#lembar span{font:700 4.6cqw/1.3 system-ui,sans-serif}
+#lembar.tinta{color:#f3dfbd;background:radial-gradient(circle at 24% 20%,#120a20 0 17%,transparent 17.5%),radial-gradient(circle at 80% 76%,#120a20 0 23%,transparent 23.5%),radial-gradient(circle at 66% 14%,#120a20 0 6%,transparent 6.5%),radial-gradient(circle at 17% 72%,#120a20 0 8%,transparent 8.5%),linear-gradient(90deg,#160d26,#241a3a 14%,#1f1633 70%,#160d26)}
+#lembar.tinta::before{border-color:#5a4a78}
+
+.screen{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;padding:14px 20px;text-align:center;cursor:pointer;overflow:auto;touch-action:pan-y}
 .screen>*{flex-shrink:0}
-.screen h1{margin:0;font-size:44px}.screen p{margin:0}
+.screen h1,.screen p{margin:0}
 /* One line on every phone. */
-.screen .touch{font-size:min(16px,4.2cqw)}.screen .keys{font-size:min(16px,3.4cqw)}
+.screen .touch{font-size:min(16px,4.1cqw)}.screen .keys{font-size:min(16px,3.4cqw)}
 @media (pointer:coarse){.keys{display:none}}
 @media not (pointer:coarse){.touch{display:none}}
-.screen button{font:inherit;color:#fff;background:#2b3048;border:1px solid #6d7596;border-radius:10px;padding:12px 18px;min-height:48px}
-.screen #go,.screen #again{font-size:22px;font-weight:800;color:#10131c;background:#fff;width:min(280px,90%);min-height:64px}
-#result button{animation:unlock .8s ease-in}
+.screen button{font:inherit;color:var(--tinta);background:#f8e8cb;border:1px solid #8a5f6f;border-radius:6px;padding:8px 18px;min-height:46px}
+/* Pita pembatas buku, sewarna syal pemain. */
+.screen :is(#go,#again){position:relative;isolation:isolate;width:min(290px,88%);min-height:66px;padding:0 0 4px;border:0;background:none;color:#fff3dd;font-family:Potongan,system-ui,sans-serif;font-size:30px;filter:drop-shadow(0 4px 0 #8f1f2b) drop-shadow(0 6px 5px #1e0a2866)}
+.screen :is(#go,#again)::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#e8524b,var(--syal) 30%,#cf3533);clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}
+.screen button:focus-visible{outline:3px solid var(--syal);outline-offset:2px}.screen :is(#go,#again):focus-visible{outline:none;text-decoration:underline 3px;text-underline-offset:5px}
+#calm-label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+#calm-label input{width:22px;height:22px;accent-color:var(--syal)}
+
+/* Judul: halaman pertama buku yang terbuka. Dunianya terlihat penuh; hurufnya berdiri di depan bulan dan rebah saat lari dimulai. */
+#title{justify-content:flex-start;gap:0;padding:0 0 max(4px,env(safe-area-inset-bottom));perspective:140cqw}
+#title h1{display:flex;gap:.4cqw;margin-top:calc(50cqh - 76cqw);font-size:15.6cqw;line-height:1;color:#fff0d6;perspective:120cqw}
+#title h1 i{position:relative;font-style:normal;transform-origin:50% 88%;rotate:var(--m);translate:0 var(--t,0);-webkit-text-stroke:2.2cqw #4a2453;paint-order:stroke fill;filter:drop-shadow(0 1.1cqw 0 #2b1236) drop-shadow(1cqw 2cqw 1.4cqw #2b123688)}
+#title h1 .coret::after{content:"";position:absolute;inset:14% -14% 12%;background:linear-gradient(42deg,transparent 45%,var(--syal) 45.5% 54.5%,transparent 55%),linear-gradient(-42deg,transparent 45%,var(--syal) 45.5% 54.5%,transparent 55%)}
+#kata{margin-top:1.5cqw;padding:7px 14px;max-width:94%;color:var(--tinta);background:#f8e8cb;border-radius:4px;box-shadow:0 3px 0 #b98f63,0 6px 10px #1e0a2866;font-weight:600;transform-origin:50% 100%}
+#kata p{white-space:nowrap;font-size:min(16px,3.35cqw)}#title :is(.touch,.keys){font-weight:500;margin-top:2px}
+#title #go{margin:auto 0 2px;min-height:64px}
+#title #calm-label{color:var(--krem);text-shadow:0 1px 3px #1e0a28,0 0 6px #1e0a28;min-height:44px}
+#title.rebah{pointer-events:none}
+#title.rebah h1 i{animation:rebah .34s calc(var(--u)*22ms) ease-in both}
+#title.rebah :is(#kata,#go,#calm-label){animation:rebah .22s ease-in both}
+@keyframes rebah{to{transform:rotateX(-88deg);opacity:0}}
+
+/* Hasil: halaman terakhir. --kunci dari hud.ts: tombol tampak penuh tepat saat boleh ditekan. */
+#result{color:var(--tinta);background:var(--kertas);gap:11px;animation:unlock .12s}
+#app:has(#calm:checked) #result{animation-duration:.5s}
+#result #again{margin-top:4px}
+#result button{animation:unlock var(--kunci,.7s) ease-in}
 @keyframes unlock{from{opacity:0}}
-#calm-label{display:flex;align-items:center;gap:8px;min-height:44px}
-/* Keeps the button where it was when the text above it was longer. */
-#title{padding-top:150px}
-#calm-label input{width:22px;height:22px}
-#result-coins{font-size:60px;font-weight:800;line-height:1;color:var(--treasure)}
-#result-doors{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-height:20cqh;overflow:auto;touch-action:pan-y}
-#result-doors li{display:flex;align-items:center;font-size:12px;background:#ffffff14;border-radius:6px;padding:2px 5px}
-#result-doors .icon{width:20px;height:20px}
-#rotate{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;font-size:28px;font-weight:800;text-align:center;background:#0a0b10}
+#potret{width:min(150px,17cqh);height:auto;rotate:-3deg;filter:drop-shadow(0 3px 0 #b98f63)}
+#result h1{font-size:40px;line-height:1}
+#result p{font-size:14px}#result #sebab{font-size:16px;font-weight:700}
+#result-coins{font-size:58px;line-height:1;color:#b3262c}
+#result #result-best{font-size:16px;font-weight:700}
+#result-doors{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:330px;max-height:20cqh;overflow:auto;touch-action:pan-y}
+#result-doors li{display:flex;align-items:center;font-size:12px;color:var(--krem);background:var(--label);border-radius:4px;padding:1px 5px}
+#result-doors .icon{width:18px;height:18px}
+@container (max-height:700px){#result{gap:5px;padding-block:8px}#result h1{font-size:30px}#result-coins{font-size:44px}}
+#rotate{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;font-size:28px;font-weight:800;text-align:center;background:#2b1836}
 </style>
 </head>
 <body>
@@ -102,19 +129,9 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
   <symbol id="icon-safe" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
   <symbol id="icon-treasure" viewBox="0 0 24 24"><path d="M6 4h12v4H6zM4 10h16v4H4zM2 16h20v4H2z"/></symbol>
   <symbol id="icon-cursed" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18v12h-4v6H7v-6H3zM6.5 7v4.500h4V7zM13.500 7v4.500h4V7z"/></symbol>
-  <symbol id="hand" viewBox="0 0 40 60"><path d="M5 12h6v16h2V3h6v25h2V1h6v27h2V6h6v30H33v24H11V40H5z"/></symbol>
 </svg>
 <div id="app">
   <canvas id="view"></canvas>
-  <div id="horde" aria-hidden="true">
-    <svg class="low" style="left:0"><use href="#hand"/></svg>
-    <svg class="low" style="left:20cqw"><use href="#hand"/></svg>
-    <svg class="low" style="left:40cqw"><use href="#hand"/></svg>
-    <svg class="low" style="left:60cqw"><use href="#hand"/></svg>
-    <svg class="low" style="left:79cqw"><use href="#hand"/></svg>
-    <svg class="side l"><use href="#hand"/></svg>
-    <svg class="side r"><use href="#hand"/></svg>
-  </div>
   <div id="gain" aria-hidden="true"></div>
   <div id="flash"></div>
   <div id="hud">
@@ -123,27 +140,42 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
     <div id="place"></div><div id="horde-text"></div>
     <div id="relics"></div>
   </div>
+  <div id="lembar" aria-hidden="true" hidden><b></b><span></span></div>
   <div id="doors" hidden></div>
   <div id="toast" role="status" hidden></div>
   <div id="lesson" role="status" hidden>↑ Lompat!</div>
   <div id="pause" hidden></div>
   <div id="title" class="screen">
-    <h1>Deadlane</h1>
-    <p class="touch">Geser untuk pindah jalur, lompat, dan slide.</p>
-    <p class="keys">Panah atau WASD untuk pindah jalur, lompat, dan slide.</p>
+    <h1 aria-label="Deadlane"><i style="--m:-7deg;--t:1cqw;--u:0">D</i><i style="--m:4deg;--t:-1cqw;--u:1">E</i><i style="--m:-3deg;--t:0.5cqw;--u:2">A</i><i style="--m:5deg;--t:-0.5cqw;--u:3">D</i><i style="--m:-4deg;--t:1cqw;--u:4">L</i><i class=coret style="--m:3deg;--t:-0.6cqw;--u:5">A</i><i style="--m:-5deg;--t:0.6cqw;--u:6">N</i><i style="--m:7deg;--t:0cqw;--u:7">E</i></h1>
+    <div id="kata">
+      <p>Mereka dicoret dari cerita. Kini mereka mengejarmu.</p>
+      <p class="touch">Geser untuk pindah jalur, lompat, dan slide.</p>
+      <p class="keys">Panah atau WASD untuk pindah jalur, lompat, dan slide.</p>
+    </div>
     <button id="go" autofocus>Lari</button>
     <label id="calm-label"><input type="checkbox" id="calm"> Tanpa guncangan dan kilat</label>
   </div>
   <div id="result" class="screen" hidden>
-    <p>Horde menangkapmu</p>
+    <h1>Tamat</h1>
+    <!-- Pemain dari depan, dicoret seperti zombie yang mengejarnya. -->
+    <svg id="potret" viewBox="0 0 120 104" aria-hidden="true">
+      <path fill="#fff6e4" d="M3 5 116 2l2 97L5 102z"/>
+      <path fill="#3f86bb" d="M43 62h34l12 33-9-4-8 6-9-5-9 5-8-5-14 3z"/>
+      <path fill="#5aa3d6" d="M60 9c15 11 25 24 25 37 0 13-11 20-25 20s-25-7-25-20C35 33 45 20 60 9z"/>
+      <path fill="#8fc4e6" d="M60 9c-15 11-25 24-25 37 0 6 2 10 6 14C42 40 48 24 60 9z"/>
+      <path fill="#2b2440" d="M60 26c10 7 15 13 15 21s-6 12-15 12-15-4-15-12 5-14 15-21z"/>
+      <circle cx="54" cy="46" r="3.5" fill="#fff3da"/><circle cx="66" cy="46" r="3.5" fill="#fff3da"/>
+      <path fill="#d93b38" d="M39 60c13 8 29 8 42 0l3 8c-6 4-12 6-18 6l3 19-11-3 1-16c-8 0-16-2-23-6z"/>
+      <path fill="none" stroke="#c4232b" stroke-width="8" stroke-linecap="round" d="M21 17c22 24 50 48 79 70M99 13C75 34 44 62 22 90"/>
+    </svg>
+    <p id="sebab">Horde menangkapmu</p>
     <div id="result-coins"></div>
     <p id="result-best"></p>
+    <p id="result-place"></p>
     <p id="result-info"></p>
-    <p id="result-chain"></p>
-    <p id="result-count"></p>
     <ol id="result-doors" aria-label="Urutan pintu dan pengali saat masuk"></ol>
     <button id="again">Lari lagi</button>
-    <button id="same-seed">Seed sama</button>
+    <button id="same-seed">Edisi sama</button>
   </div>
 </div>
 <div id="rotate" hidden>Putar ponsel ke posisi tegak</div>
