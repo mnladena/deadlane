@@ -73,7 +73,7 @@ function start(seed: number) {
   }
   openBook(calm.checked);
   clearMessages();
-  if (trial) explainBab(run);
+  explainBab(run);
   $('flash').classList.remove('pulse');
   unlockAudio();
 }

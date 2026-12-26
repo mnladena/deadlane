@@ -118,13 +118,13 @@ Pemain berlari menembus dungeon dan menghantam zombie yang menghalangi untuk men
 | Tempat | Kalimat |
 |---|---|
 | Layar judul | Find the last page before the ink finds you. |
-| Lembar The Forgotten Graveyard | Names fade from the stones. |
-| Lembar Midnight Carnival | The show goes on for no one. |
-| Lembar The Silent Academy | Still in line since the last bell. |
-| Lembar Hollow Village | The shadows move on their own. |
+| The Forgotten Graveyard | Names fade from the stones. |
+| Midnight Carnival | The show goes on for no one. |
+| The Silent Academy | Still in line since the last bell. |
+| Hollow Village | The shadows move on their own. |
 | Buku tertutup | They almost remembered who they were. |
 
-Kalimat cerita berbahasa Inggris; tombol dan petunjuk tetap berbahasa Indonesia. Dunianya tanpa unsur Indonesia. Dokumen ini dan petunjuk di game masih menyebut The Crossed sebagai zombie dan horde. Gaya gambar dan ukurannya ada di [ART.md](ART.md).
+Kalimat tiap bab ada di lembarnya dan di atas jalan. Kalimat cerita berbahasa Inggris; tombol dan petunjuk tetap berbahasa Indonesia. Dunianya tanpa unsur Indonesia. Dokumen ini dan petunjuk di game masih menyebut The Crossed sebagai zombie dan horde. Gaya gambar dan ukurannya ada di [ART.md](ART.md).
 
 ## Satu sesi
 
@@ -314,7 +314,7 @@ o  W  .
 - **Horde:** tujuh zombie berlari di belakang pemain. Tingkat 0 di luar layar; tingkat 1 kepala dan lengan tampak di tepi bawah; tingkat 2 tepat di belakang pemain. Dua yang terbesar mengapitnya, yang tepat di belakangnya merunduk lebih rendah, dan kepala paling tinggi setinggi lututnya. Maju cepat, tertinggal pelan. Tidak pernah menutupi jalur di depan pemain. Ditambah suara. Bersama gerak mendekatnya, tanah dan benda di luar pagar terangkat berengsel di garis pagar: 0 derajat saat jauh, 12 saat dekat, 24 saat menempel. Jalannya tetap datar dan tidak ada dahan, lentera, atau pagar yang menutupinya.
 - **Perisai:** cincin kertas putih di sekeliling badan; saat pecah, delapan pecahan putih, suara, dan kabar.
 - **Buku pop-up:** latar dan rintangan berdiri dari halamannya di depan pemain; rintangan sudah tegak sedikitnya 2,2 dtk sebelum sampai. Semuanya dihitung dari keadaan simulasi, jadi jeda membekukannya dan ulang tidak meninggalkan sisa.
-- **Lembar bab:** Bab baru dibuka selembar halaman yang dibalik dalam 0,5 dtk: "Bab 2", nama bab, dan satu kalimat cerita. Halaman pertama run sudah terbuka, jadi lembar The Forgotten Graveyard baru terlihat saat bab itu kembali, paling cepat di Bab 5. Bila Bab itu dimulai ruangan gelap, lembarnya ketumpahan tinta: kertas gelap, tulisan krem. Jeda langsung menyembunyikannya dan ia tidak kembali sesudah hitung mundur.
+- **Lembar bab:** Bab baru dibuka selembar halaman yang dibalik dalam 0,5 dtk: "Bab 2", nama bab, dan satu kalimat cerita. Halaman pertama run sudah terbuka, jadi lembar The Forgotten Graveyard baru terlihat saat bab itu kembali, paling cepat di Bab 5. Lembarnya terlalu singkat untuk dibaca, jadi nama dan kalimatnya tampil lagi di atas jalan (lihat Kalimat bab). Bila Bab itu dimulai ruangan gelap, lembarnya ketumpahan tinta: kertas gelap, tulisan krem. Jeda langsung menyembunyikannya dan ia tidak kembali sesudah hitung mundur.
 - **Mati:** satu adegan 0,8 dtk, sama untuk semua sebab mati. Semuanya dihitung dari waktu sejak mati; selama halaman tersembunyi waktunya berhenti.
 
   | Detik | Yang terlihat | Bunyi |
@@ -330,7 +330,8 @@ o  W  .
 
 - **Kartu pintu:** ikon, nama, efek, relic, dan hadiah besar berwarna koin bila lebih dari 0. Efek dihitung dari keadaan saat itu dengan aturan yang sama dengan pintunya: "Horde mundur", "Horde tetap", atau "Horde maju"; Harta didahului "Banyak koin,". Terkutuk selalu "Gelap", ditambah akibat hordenya bila R13 mengubahnya.
 - **Kabar kejadian** (tersandung, umpan terpakai, koin jatuh dalam angka, "Rantai putus" bila rantainya ≥5, "Perisai pecah!", "Horde menyusul!"): pil merah di baris kedua HUD, juga saat kartu tampil, 2,5 dtk. Garis pintu mengakhirinya, tetapi tidak sebelum 1,5 dtk.
-- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, aturan bab 2,8 dtk paling depan, nama dan kalimat bab 2,2 dtk hanya pada opsi tenang, karena tanpa itu lembar bab sudah menulisnya): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
+- **Penjelasan** (relic 4,5 dtk, perisai pertama dalam satu run 3 dtk, aturan bab 2,8 dtk paling depan): antre di bawah HUD, menunggu kartu lewat. Waktunya hanya berjalan selama terlihat. Pertama kali horde menempel di perangkat ini, "Horde menempel. Tersandung sekarang berarti mati." tampil sekali selama 3,5 dtk, mendahului antrean, dan hilang bila horde sudah mundur.
+- **Kalimat bab:** nama dan kalimat cerita tiap bab, dua baris di tempat penjelasan tetapi lebih tinggi, di atas benda terjauh di jalan. Tampil 2,2 dtk di awal tiap run, sejak 0,25 dtk, dan di tiap bab baru, sesudah lembarnya dibalik. Selalu mengalah: penjelasan apa pun tampil lebih dulu, jadi pada kunjungan pertama ke bab beraturan ia baru mulai 2,8 dtk sesudah pintu. Tulisan pelajaran menghapusnya, jadi pemain baru melihatnya 1,75 dtk. Kartu dan pintu berikutnya juga menghapusnya.
 - **Layar judul:** halaman pertama buku. Dunianya terlihat penuh, pemain berdiri di jalan, dan DEADLANE berupa huruf kertas di depan bulan dengan satu huruf dicoret. Di bawahnya "Find the last page before the ink finds you." dan satu baris petunjuk sesuai alatnya: "Geser untuk pindah jalur, lompat, dan slide." di layar sentuh, "Panah atau WASD untuk pindah jalur, lompat, dan slide." di desktop. Tombol "Lari" berupa pita merah. Lari langsung mulai; hurufnya rebah sambil jalan.
 - **Layar hasil:** buku yang tertutup. Label krem di sampulnya memuat "Tamat", gambar pemain yang dicoret, "They almost remembered who they were.", koin, rekor, Bab dan halaman, Edisi, lama run, rantai terpanjang, deretan ikon pintu, dan tombol "Edisi sama". Opsi tenang ada di bawah label. Syal yang terjepit adalah tombol "Lari lagi", terlihat sedikitnya 64 px. Muat tanpa menggulir pada 320x568 dengan 13 pintu; judul di sampul hilang pada tinggi sampai 600 px, potret pada tinggi sampai 500 px. Bukunya digambar sekali di balik layar judul, karena penggambaran pertama bisa menahan Chrome sampai 1 dtk.
 - **Titik bayar:** garis terang melintang di tiga jalur. HUD menulis apa yang menunggu (`Di ujung: +30`), lalu hitungannya di samping angka koin (`+30 ×4 = 120`) dengan suara.

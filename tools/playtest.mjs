@@ -12,6 +12,7 @@ import { botRoom } from '../test/bot.ts';
 
 const SHOTS = 'playtest';
 mkdirSync(`${SHOTS}/tertangkap`, { recursive: true });
+mkdirSync(`${SHOTS}/kalimat`, { recursive: true });
 const server = await preview({ build: { outDir: 'dist-dev' }, preview: { port: Number(process.env.PORT ?? 5198) }, logLevel: 'error' });
 const URL = `${server.resolvedUrls.local[0]}?debug`;
 const SNAP = `(() => { const r = game.run; return { z: r.z, lane: r.lane, x: r.x, speed: r.speed, spacing: r.spacing, first: r.firstRowZ, rows: r.rows,
@@ -503,7 +504,103 @@ const caught = (width, height) => async (p, log) => {
   log('opsi tenang: halaman datar, tanpa sergapan, coretan, dan guncangan; buku memudar masuk dan hilang seketika');
 };
 
+/** The chapter's name and line of story stay over the road for 2.2 s: at the start of a run and behind the door into every chapter. */
+const storyLine = (width, height) => async (p, log) => {
+  const sheet = `(() => { const e = document.getElementById('lembar'); return e.checkVisibility() ? [e.innerText.replace(/\\s+/g, ' ').trim(), e.classList.contains('tinta')] : null; })()`;
+  // On the real clock. `film` notes every frame until tick `end` of this run, or until the run is another one.
+  const line = bab => `${BAB[bab].nama} ${BAB[bab].kalimat}`;
+  const install = () => p.evaluate(`(() => { ${VISIBLE};
+    window.__filmed = end => { const run = game.run, f = [], box = id => document.getElementById(id).getBoundingClientRect(), V = game.view.camera.position.constructor;
+      const over = () => { const t = box('toast'), c = box('view'), far = c.top + (1 - new V(0, 2.6, -60).project(game.view.camera).y) / 2 * c.height; return document.getElementById('toast').classList.contains('cerita') && t.height ? (t.top < box('hud').bottom || t.bottom > far || t.left < 4 || t.right > innerWidth - 4) && [t.top, box('hud').bottom, t.bottom, far, t.left, t.right].map(Math.round).join(' ') : 0; };
+      return new Promise(ok => { const look = () => { if (game.run !== run) return ok(f); f.push([run.tick, __see('toast'), __see('lesson'), +!!${sheet}, __see('noisy'), over(), +!document.getElementById('doors').hidden]); run.tick >= end ? ok(f) : requestAnimationFrame(look); }; look(); }); };
+  })()`);
+  /** First and last tick at which the toast said `text`. */
+  const span = (film, text) => { const t = film.filter(f => f[1] === text).map(f => f[0]); return t.length ? [Math.min(...t), Math.max(...t)] : null; };
+  const clean = (film, label) => assert.equal(film.find(f => f[5] || (f[1] && (f[2] || f[6])))?.join(), undefined, `${label}: menutupi jalan, HUD, pelajaran, atau kartu`);
+  const lasts = (film, text, from, label) => { const s = span(film, text); assert.ok(s && Math.abs(s[0] - from) <= 4 && Math.abs(s[1] - s[0] - 131) <= 4, `${label}: ${s}, seharusnya mulai ${from}`); return s; };
+  /** A picture of the road as it is now, without the blinking of an invulnerable runner. */
+  const photo = async file => { await p.evaluate(`(() => { const l = game.loop; l.frame = () => {}; window.__immune = game.run.immune; game.run.immune = 0; })()`); await p.evaluate(FRAMES); await p.shot(`${SHOTS}/kalimat/${file}.png`); await p.evaluate('game.run.immune = __immune, delete game.loop.frame, 0'); };
+  /** The next run is filmed from its first frame until tick `end`, and nothing on the road can trip it. */
+  const next = end => p.evaluate(`window.__next = (old => new Promise(ok => { const f = () => game.phase === 'run' && (game.run !== old || !game.run.tick || game.run.tick < 3) ? (game.run.immune = 99999, ok(__filmed(${end}))) : requestAnimationFrame(f); f(); }))(game.run), 0`);
+  const press = async (end = 1) => { await next(end); await p.tap(width / 2, height * .6); await p.until('game.phase === "run"'); };
+  const spans = [];
+  await size(p, width, height);
+  // A new player: it is gone when the lesson's prompt comes, and the prompt comes as early as ever.
+  await p.goto(URL); // a fresh profile
+  await install(); await press(150);
+  await p.until('game.run.tick >= 60'); await photo(`baru-${width}`);
+  await p.until('__see("lesson")'); await photo(`pelajaran-${width}`);
+  let film = await p.evaluate('__next'); clean(film, 'pemain baru');
+  let s = span(film, line('kuburan'));
+  const prompt = film.find(f => f[2])[0];
+  assert.ok(Math.abs(s[0] - 15) <= 4 && Math.abs(s[1] - 119) <= 4 && Math.abs(prompt - 120) <= 4, `pemain baru: ${s}, pelajaran ${prompt}`);
+  spans.push(`pemain baru ${((s[1] - s[0] + 1) / 60).toFixed(2)}`);
+
+  // Someone who knows the game: whole, also with a lost focus and another tab in the middle.
+  await p.evaluate(`localStorage.setItem('deadlane.smashed', '1')`);
+  await p.goto(URL); await install(); await press(200);
+  s = lasts(await p.evaluate('__next'), line('kuburan'), 15, 'pemain lama');
+  spans.push(`pemain lama ${((s[1] - s[0] + 1) / 60).toFixed(2)}`);
+  await p.goto(`${URL}&seed=5`); await install(); await press(200);
+  await p.until('game.run.tick >= 70');
+  const away = await hide(p), at = await p.evaluate('game.run.tick');
+  await sleep(2500);
+  assert.deepEqual(await p.evaluate('[game.run.tick, __see("toast")]'), [at, line('kuburan')], 'jeda');
+  await away.show();
+  await p.tap(width / 2, height * .6);
+  await p.until('!game.loop.paused && game.loop.countdown === 0', 6000);
+  film = await p.evaluate('__next'); clean(film, 'jeda'); lasts(film, line('kuburan'), 15, 'jeda di tengahnya');
+
+  // Caught in the middle of it, then "Lari lagi": gone at once, and whole again in the new run.
+  await p.goto(`${URL}&seed=5`); await install(); await press();
+  await p.until('game.run.tick >= 60');
+  assert.equal(await p.evaluate('__see("toast")'), line('kuburan'));
+  await p.evaluate('game.run.dead = true, 0');
+  await p.evaluate(FRAMES);
+  assert.equal(await p.evaluate('document.getElementById("toast").hidden'), true, 'hilang saat mati');
+  await p.until('game.phase === "result"');
+  await sleep(UNLOCK);
+  const scarf = await p.evaluate('window.__old = game.run, (r => [r.x + r.width / 2, r.y + r.height * .62])(document.getElementById("again").getBoundingClientRect())');
+  await next(200);
+  await p.tap(...scarf);
+  await p.until('game.run !== __old && game.run.tick >= 60'); await photo(`lari-lagi-${width}`);
+  film = await p.evaluate('__next'); clean(film, 'Lari lagi'); lasts(film, line('kuburan'), 15, 'Lari lagi');
+
+  // Into every chapter through its door. The hint of a rule is never late; the story follows it. A stumble has its own place.
+  for (const bab of Object.keys(BAB)) {
+    const floor = bab === 'kuburan' ? 5 : 2;
+    let seed = 1;
+    while (babFor(seed, floor) !== bab) seed++;
+    await p.goto(`${URL}&seed=${seed}`); await install(); await press();
+    await p.evaluate(`window.__next = __filmed(1360), Object.assign(game.run, { tick: 1000, room: ${floor * 3 - 4}, floor: ${floor - 1}, bab: '', door: { z: game.run.z + 3, order: ['safe', 'safe', 'safe'], relic: null } }), 0`);
+    await p.until(`game.run.floor === ${floor}`);
+    const from = await p.evaluate(`Math.round(game.run.tick - (game.run.z - game.run.firstRowZ + 1.5 * game.run.speed) / game.run.speed * 60)`), { hint } = BAB[bab], begins = hint ? 168 : 30;
+    if (hint) { await p.until(`game.run.tick >= ${from + 60}`); await photo(`petunjuk-${bab}-${width}`); }
+    await p.until(`game.run.tick >= ${from + begins + 50}`); await photo(`${bab}-${width}`);
+    await p.evaluate('game.run.immune = 0, game.run.hordeLevel = 0, game.run.obstacles.push({ lane: game.run.lane, z: game.run.z + .3, kind: "W", hit: false }), 0');
+    await p.evaluate(`new Promise(ok => { const f = () => __see('noisy').startsWith('Tersandung!') ? ok(game.run.immune = 99999) : requestAnimationFrame(f); f(); })`); await photo(`tersandung-${bab}-${width}`);
+    film = (await p.evaluate('__next')).filter(f => f[0] >= from); clean(film, bab);
+    assert.ok(film.some(f => f[1] === line(bab) && f[4].startsWith('Tersandung!')), `${bab}: kabar tersandung bersamaan`);
+    assert.equal(film.some(f => f[3] && f[1] === line(bab)), false, `${bab}: di balik lembar`);
+    if (hint) { const h = span(film, hint); assert.ok(h[0] - from <= 4 && Math.abs(h[1] - from - 167) <= 4, `${bab}: petunjuk ${h}, pintu ${from}`); }
+    s = lasts(film, line(bab), from + begins, bab);
+    spans.push(`${bab} ${((s[1] - s[0] + 1) / 60).toFixed(2)} mulai ${((s[0] - from) / 60).toFixed(2)}`);
+  }
+
+  // An explanation that comes in the middle takes over at once.
+  await p.goto(`${URL}&seed=5`); await install(); await press();
+  await p.until('game.run.tick >= 30');
+  await p.evaluate(`Object.assign(game.run, { relics: ['shoes', 'bait', 'heart'], shield: true }), 0`);
+  clean(await p.evaluate('__filmed(50)'), 'HUD penuh relic'); await photo(`relic-${width}`);
+  await p.evaluate(`Object.assign(game.run, { rewardZ: game.run.z, rewardRelic: 'pouch' }), 0`);
+  await p.until('game.run.relics.length === 4'); await p.evaluate(FRAMES);
+  assert.match(await p.evaluate('__see("toast")'), /Kantong Bocor/);
+  log(`kalimat bab di atas jalan (dtk): ${spans.join(', ')}`);
+};
+
 const scenarios = {
+  'kalimat bab 390x844': storyLine(390, 844),
+  'kalimat bab 320x568': storyLine(320, 568),
   'tertangkap 390x844': caught(390, 844),
   'tertangkap 320x568': caught(320, 568),
   'bab pasar': babPlay('pasar'),
@@ -514,9 +611,9 @@ const scenarios = {
     await p.evaluate(VISIBLE);
     await begin(p, true); // frozen, so a busy computer cannot let the runner trip before the message is read
     await p.evaluate(FRAMES);
-    assert.deepEqual(await p.evaluate('[game.run.bab, game.run.floor, game.run.strikes.length, __see("toast")]'), ['kuburan', 2, 0, '']);
+    assert.deepEqual(await p.evaluate('[game.run.bab, game.run.floor, game.run.strikes.length]'), ['kuburan', 2, 0]);
     for (const q of ['&bab=toString', '&bab=kosong', '&bab=', '&bab=Pasar']) { await p.goto(`${URL}${q}&seed=4`); assert.deepEqual(await p.evaluate('[game.run.floor, game.run.onlyBab]'), [1, null], q); }
-    log('?bab=kuburan tanpa aturan dan tanpa penjelasan; nama yang tidak dikenal diabaikan');
+    log('?bab=kuburan tanpa aturan; nama yang tidak dikenal diabaikan');
 
     const line = 'getComputedStyle(document.getElementById("again")).textDecorationLine';
     await p.goto(`${URL}&seed=3`);
@@ -976,15 +1073,15 @@ const scenarios = {
     await sleep(400);
     await p.shot(`${SHOTS}/19-tersandung-saat-kartu.png`);
     // A relic in the last room of a floor: its text waits for the cards and is not lost to the new chapter or to a stumble.
-    // The chapter sheet has its name, so no message repeats it.
+    // The chapter's line of story only takes what time is left over.
     const setup = `(r, wall) => { setTimeout(() => { r.immune = 0; r.hordeLevel = 0; r.obstacles = [wall(r.z + 1)]; }, 5000); return { relics: ['pouch'], coins: 0, hordeLevel: 0, room: 2, floor: 1, rewardZ: r.z, rewardRelic: 'shoes', ${door(1.4)} }; }`;
     const { seen } = await play(setup.replace('return {', 'r.obstacles = []; return {'), 230);
     await p.shot(`${SHOTS}/20-relic-setelah-lantai.png`);
     const rest = (await play('(r, wall) => ({ door: { z: Infinity, order: [], relic: null }, hordeLevel: 0, obstacles: [wall(r.z + 0.2)] })', 340)).seen;
     const total = start => { let n = 0; for (const s of [seen, rest]) for (const [t, m] of Object.entries(s)) if (t.includes(start)) n += m.steps; return n; };
     const relic = total('Sepatu Licin');
-    assert.ok(Math.abs(relic - 270) <= 6 && Object.values(BAB).every(b => total(b.nama) === 0), `relic ${relic}`);
-    log(`penjelasan relic terlihat ${relic} langkah (270) walau Bab berganti dan tersandung; nama bab tidak diulang`);
+    assert.ok(Math.abs(relic - 270) <= 6 && Object.values(BAB).every(b => total(b.nama) <= 134), `relic ${relic}`);
+    log(`penjelasan relic terlihat ${relic} langkah (270) walau Bab berganti dan tersandung; kalimat bab mengalah`);
     await p.evaluate(`Object.assign(game.run, { rewardZ: game.run.z, rewardRelic: 'bait', immune: 0, hordeLevel: 0, obstacles: [{ lane: game.run.x, z: game.run.z + 0.2, kind: 'W', hit: false }] }); game.step(game.run)`);
     await p.evaluate(FRAMES);
     assert.ok(await p.evaluate('__see("toast").includes("Umpan") && __see("noisy").includes("Tersandung")'));
@@ -1158,7 +1255,7 @@ const scenarios = {
     await p.evaluate(FRAMES);
     await p.evaluate(`(() => { for (let i = 0; i < 90; i++) game.step(game.run); })()`);
     await p.evaluate(FRAMES);
-    assert.equal(await p.evaluate(`document.getElementById('toast').innerText`), `${BAB[babFor(5, 2)].nama}. ${BAB[babFor(5, 2)].kalimat}`);
+    assert.equal(await p.evaluate(`document.getElementById('toast').innerText`), `${BAB[babFor(5, 2)].nama}\n${BAB[babFor(5, 2)].kalimat}`);
     await p.evaluate(`window.__fade = []; delete game.loop.frame; game.run.dead = true; (() => { let from = 0; const f = now => { from ||= now; __fade.push([Math.round(now - from), +getComputedStyle(document.getElementById('result')).opacity * !document.getElementById('result').hidden, +getComputedStyle(document.querySelector('#again span')).opacity]); if (now - from < 1500) requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
     await sleep(1700);
     const fade = await p.evaluate('__fade'), first = fade.find(f => f[1] > 0)[0], full = fade.find(f => f[1] === 1)[0], button = fade.find(f => f[1] === 1 && f[2] === 1)[0];

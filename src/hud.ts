@@ -39,12 +39,17 @@ function write(id: string, value: string, html = false) {
 /** News (a stumble) shows at once in the red pill. Explanations queue in the toast and only age while visible. */
 let news = { text: '', from: 0, until: 0 };
 let explanations: { text: string; left: number }[] = [];
+/** The chapter's name and its line of story. Shows from tick `from`, only while no explanation needs the toast, and never behind the next door. */
+let story: { text: string; left: number; from: number } | null = null;
+/** What the toast showed in the last frame. */
+let toast: { text: string; left: number } | null = null;
 let lastTick = 0;
 let shieldExplained = false;
 const babExplained = new Set<string>();
 export function clearMessages() {
   news = { text: '', from: 0, until: 0 };
   explanations = [];
+  story = toast = null;
   lastTick = 0;
   shieldExplained = false;
   babExplained.clear();
@@ -53,9 +58,12 @@ export function clearMessages() {
 const CLING = 'Horde menempel. Tersandung sekarang berarti mati.';
 /** Goes first in the queue, and drawHud drops it once it is no longer true. */
 export function explainCling() { explanations.unshift({ text: CLING, left: steps(3.5) }); }
-/** Once per run and chapter. First in the queue, and gone before the earliest strike, 3.8 s after the door. */
+/** At the start of a run and of every chapter. The hint comes once per run and chapter, first in the queue, and is gone before the earliest strike, 3.8 s after the door. */
 export function explainBab(s: Run) {
-  const { hint } = BAB[s.bab];
+  const { nama, kalimat, hint } = BAB[s.bab];
+  // Not while the chapter sheet, or at the start the lines of the title, still lie over it.
+  const covered = $<HTMLInputElement>('calm').checked ? 0 : s.tick ? 0.5 : 0.25;
+  story = { text: `${nama}\n${kalimat}`, left: steps(2.2), from: s.tick + steps(covered) };
   if (hint && !babExplained.has(s.bab)) explanations.unshift({ text: hint, left: steps(2.8) });
   babExplained.add(s.bab);
 }
@@ -87,11 +95,19 @@ export function drawHud(s: Run, paused: string, countdown: number) {
 
   const near = !s.dead && s.door.z - s.z <= T.doorSight * s.speed;
   $('doors').hidden = !near;
-  if (!$('toast').hidden && (explanations[0].left -= s.tick - lastTick) <= 0) explanations.shift();
+  const cue = lessonCue(s);
+  if (toast && (toast.left -= s.tick - lastTick) <= 0) {
+    explanations = explanations.filter(e => e !== toast);
+    if (story === toast) story = null;
+  }
+  // The lesson's prompt takes the same place, and what an explanation cuts short must not flash up again.
+  if (cue || (story && explanations.length && story.left < steps(1))) story = null;
   if (s.hordeLevel < 2) explanations = explanations.filter(e => e.text !== CLING);
   lastTick = s.tick;
-  $('toast').hidden = near || s.dead || !explanations.length;
-  if (explanations.length) write('toast', explanations[0].text);
+  toast = near || s.dead ? null : explanations[0] ?? (story && s.tick >= story.from ? story : null);
+  $('toast').hidden = !toast;
+  if (toast) write('toast', toast.text);
+  $('toast').classList.toggle('cerita', toast === story);
   if (near) {
     write('doors', s.door.order.map(t => {
       const relic = t === 'cursed' && s.door.relic ? RELIC_TEXT[s.door.relic] : null;
@@ -101,7 +117,7 @@ export function drawHud(s: Run, paused: string, countdown: number) {
     }).join(''), true);
     [...$('doors').children].forEach((el, lane) => el.classList.toggle('on', lane === Math.round(s.x)));
   }
-  $('lesson').hidden = !lessonCue(s);
+  $('lesson').hidden = !cue;
   $('pause').hidden = !paused && countdown === 0;
   write('pause', paused || String(Math.ceil(countdown)));
 }
@@ -119,12 +135,11 @@ export function showEvent(e: GameEvent, s: Run) {
     pulse('gain');
   }
   // The horde level in the news is stale behind the door.
-  if (e === 'door') news.until = Math.min(news.until, Math.max(s.tick, news.from + NEWS_MIN));
-  // The chapter sheet says it. Calm mode has no sheet, so there it stays a line of text.
-  if (e === 'floor') {
-    if ($<HTMLInputElement>('calm').checked) explanations.unshift({ text: `${BAB[s.bab].nama}. ${BAB[s.bab].kalimat}`, left: steps(2.2) });
-    explainBab(s);
+  if (e === 'door') {
+    news.until = Math.min(news.until, Math.max(s.tick, news.from + NEWS_MIN));
+    story = null;
   }
+  if (e === 'floor') explainBab(s);
   if (e === 'shield' && !shieldExplained) {
     shieldExplained = true;
     explanations.push({ text: '▣ Perisai: menahan satu kali tersandung.', left: steps(3) });
