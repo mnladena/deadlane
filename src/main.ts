@@ -110,8 +110,6 @@ function present(e: GameEvent) {
   } else if (e === 'dip' || e === 'dark') sound.lamp(false);
   else if (e === 'light') sound.lamp(true);
   else if (e === 'tok') sound.tok();
-  else if (e === 'aim') sound.aim();
-  else if (e === 'draw') sound.scratch();
   else if (e === 'shield') sound.shield();
   else if (e === 'shatter') {
     sound.shatter();

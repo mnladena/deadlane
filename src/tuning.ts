@@ -48,18 +48,12 @@ export const TUNING = {
   lessonCue: 1,
   lessonStop: 0.35,
 
-  // Chapters (R15-R18), on trial.
+  // Chapters (R15-R17).
   /** R15: how long the lights warn before they go out. */
   lampCue: 1,
   /** R17: a hop lasts this long, and the last one ends this long before the player reaches the row. */
   hopTime: 0.2,
   hopLand: 0.4,
-  /** R18, before the player reaches the ink: the shadow appears, the lane locks. After the lock: the pen comes down, then draws. */
-  penShadow: 2.2,
-  penLock: 1.2,
-  penDrop: 0.3,
-  penDraw: 0.5,
-  penRows: 3,
 
   // Path checker: how early it presses jump or slide, and slack it leaves for timing.
   pressLead: 0.15,

@@ -1,6 +1,6 @@
 # Deadlane, aturan gambar
 
-**Cerita.** Dunia adalah buku pop-up. Zombie adalah tokoh yang dicoret penulisnya: silang di kepala mereka adalah coretannya. Pemain adalah pembatas buku, syal merahnya pita. Lantai = Bab, ruangan = Halaman, seed = Edisi. Tertangkap berarti horde menutup bukunya dan pemain ikut dicoret; syalnya keluar dari bawah buku.
+**Cerita.** The Last Page, lengkapnya di [GDD.md](GDD.md). Dunia adalah buku pop-up yang halaman terakhirnya tidak pernah selesai. Zombie adalah The Crossed, penduduk yang kehilangan wajah, nama, dan ingatan; silang di kepala mereka tandanya. Pemain adalah Finn, The Bookmark, dengan syal merah panjang. Lantai = Bab, ruangan = Halaman, seed = Edisi. Tertangkap berarti The Crossed menutup bukunya bersama Finn; syalnya keluar dari bawah buku. Dunianya tanpa unsur Indonesia.
 
 ## Palet
 
@@ -12,23 +12,22 @@
 | Zombie | kulit `aaab66`, rambut `83813f`, baju `5f9a9c` atau `251f3b` | Baju tidak ungu, supaya lepas dari jalan |
 | Pintu | `63d598` `ffc93a` `c79bff` | Aman, Harta, Terkutuk |
 | Kertas dan tinta | `f3dfbd` `fbe9d3`, `4a2740` `3c2149` | Lembar, tulisan, kartu |
-| **Bab 1:** jalan, garis | `6c3c6d`, `e9c3b4` | |
+| **The Forgotten Graveyard:** jalan, garis | `6c3c6d`, `e9c3b4` | |
 | Tanah, semak | `2d2d42`, `55786f` `3d5c63` `2c4553` | Semak: belakang paling muda |
 | Pohon, sisi terang | `35202f`, `c9713f` | |
 | Nisan, pagar | `a58597`, `3a2233` | |
 | Langit, bulan | `6d4391` ke `c878a8`, `fddcae` | |
 | Kabut terang, gelap | `4c3566`, `120f26` | |
 
-### Empat bab baru (usulan, belum dinilai pemilik)
+### Tiga bab berikutnya (usulan, belum dinilai pemilik)
 
 | Bab | Jalan, garis | Suasana |
 |---|---|---|
-| Pasar Malam | `2b2a4f`, `b9c7dd` | Biru malam, lampu bohlam jingga muda, tenda belang hijau kebiruan dan krem |
-| Sekolah Lama | `2c4038`, `e6eee0` | Jalannya papan tulis, garisnya kapur, langit hijau pucat |
-| Kampung Malam Jumat | `4a3a2e`, `c9b28a` | Tanah cokelat, rumah bambu, lampu teplok, pos ronda |
-| Halaman Kosong | `4f4a5c`, `f3dfbd` | Kertas krem dengan sketsa pensil, jalan diarsir |
+| Midnight Carnival | `2b2a4f`, `b9c7dd` | Biru malam, bianglala, lampu bohlam jingga muda, tenda belang hijau kebiruan dan krem |
+| The Silent Academy | `2c4038`, `e6eee0` | Jalannya papan tulis, garisnya kapur, menara jam, langit hijau pucat |
+| Hollow Village | belum diusulkan | Rumah kosong di tengah salju. Jalannya tetap gelap, bayangannya harus tetap terbaca |
 
-Belang merah-krem tetap hanya rintangan dan kuning tetap hanya koin. Semua tokoh setinggi zombie sekarang. Bentuk sementara untuk mencoba aturannya: kain pocong `e9d9b8` dengan wajah `2a1a2c`, badan pena `f3e8d2`, tinta `a81c28` dengan guratan `e0343c`.
+Belang merah-krem tetap hanya rintangan dan kuning tetap hanya koin. Semua tokoh setinggi zombie sekarang. Bentuk sementara untuk Hollow Village: bayangan orang `211933` dengan tepi pucat `a99fc0`, bawahnya sobek dan lengannya menggapai.
 
 Tempat baru mengganti baris Bab 1 saja. Jalannya harus tetap gelap: rintangan berbeda terang sedikitnya 15 (L*) dari sekitarnya.
 

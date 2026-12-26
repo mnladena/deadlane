@@ -11,7 +11,7 @@ const DETIK = process.env.DETIK?.split(',').map(Number) ?? [0, .1, .2, .3, .4, .
 const KEADAAN = {
   tengah: {}, kiri: { jalur: 0 }, kanan: { jalur: 2 }, lompat: { tekan: 'up', lama: 12 }, slide: { tekan: 'down', lama: 8 }, gelap: { gelap: true },
   'gelap-kiri-slide': { jalur: 0, gelap: true, tekan: 'down', lama: 8 }, 'kanan-lompat': { jalur: 2, tekan: 'up', lama: 12 },
-  pasar: { bab: 'pasar' }, sekolah: { bab: 'sekolah' }, kampung: { bab: 'kampung' }, kosong: { bab: 'kosong' },
+  pasar: { bab: 'pasar' }, sekolah: { bab: 'sekolah' }, kampung: { bab: 'kampung' },
 };
 const minta = process.argv.slice(2), nama = minta.length ? minta.filter(n => KEADAAN[n]) : Object.keys(KEADAAN);
 const server = await preview({ build: { outDir: process.env.DARI ?? 'dist-dev' }, preview: { port: Number(process.env.PORT ?? 0) }, logLevel: 'error' });
@@ -40,7 +40,7 @@ for (const [w, h] of [[390, 844], [320, 568]]) {
     // Horde menempel di tengah ruangan, seperti sesudah dua kali tersandung.
     await p.evaluate(`(() => { const r = game.run; Object.assign(r, { immune: 99999, hordeLevel: 2, coins: 790, bestChain: 7, lane: ${k.jalur ?? 1} }); ${k.gelap ? "r.roomType = 'cursed';" : ''} __tick(1000 / 60, 170); r.immune = 0;
       ${k.tekan ? `r.obstacles = r.obstacles.filter(o => o.z - r.z > 10 || o.z < r.z - 1); game.step(r, ['${k.tekan}']); __tick(1000 / 60, ${k.lama});` : ''}
-      ${k.bab === 'kosong' ? "const e = r.strikes[0]; while (r.z < e.from - .3) { r.immune = 9; __tick(1000 / 60); } r.immune = 0; for (let i = 0; i < 60 && !r.dead; i++) __tick(1000 / 60);" : `r.obstacles.push({ lane: ${k.jalur ?? 1}, z: r.z + .3, kind: '${n === 'sekolah' || n === 'kampung' ? 'Z' : 'W'}', hit: false }); for (let i = 0; i < 30 && !r.dead; i++) __tick(1000 / 60);`}
+      r.obstacles.push({ lane: ${k.jalur ?? 1}, z: r.z + .3, kind: '${n === 'sekolah' || n === 'kampung' ? 'Z' : 'W'}', hit: false }); for (let i = 0; i < 30 && !r.dead; i++) __tick(1000 / 60);
       if (!r.dead) throw new Error('belum mati'); })()`);
     let lalu = 0;
     for (const t of DETIK) {

@@ -1,5 +1,5 @@
 // Hand-made chunks, the seeded room generator, and the checker that proves a way through.
-import { darkRows, inked, type Strike } from './bab.ts';
+import { darkRows, type Strike } from './bab.ts';
 import { TUNING as T } from './tuning.ts';
 
 export type RoomType = 'safe' | 'treasure' | 'cursed';
@@ -122,9 +122,9 @@ function insert(rows: string[], strikes: readonly Strike[]) {
   for (const s of strikes) if (s.rows) out.splice(s.chunk * 4, 0, ...s.rows);
   return out;
 }
-/** True if nothing the pen could cover closes the room, or the way through every zombie from `lane`. */
-const fair = (rows: string[], strikes: readonly Strike[], gap: number, longSlide: boolean, lane: number) =>
-  inked(rows, strikes).every(r => isPassable(r, gap, longSlide) && findPath(r, gap, longSlide, lane, true));
+/** True if the room is passable and there is a way through every zombie from `lane`. */
+const fair = (rows: string[], gap: number, longSlide: boolean, lane: number) =>
+  isPassable(rows, gap, longSlide) && findPath(rows, gap, longSlide, lane, true);
 
 const stand = (at: number, col: number, rows: readonly string[]) => rows.map((row, k) => k === at ? row.slice(0, col) + 'Z' + row.slice(col + 1) : row);
 
@@ -138,7 +138,7 @@ function light(rows: readonly string[], strikes: readonly Strike[], gap: number,
   for (const guide of rand ? shuffle(rand, guides) : guides) {
     const path = findPath(guide, gap, longSlide, lane, true, rand);
     const lit = path && lamps.flat().reduce((from, i) => stand(i, path[i].lane, from), [...rows]);
-    if (lit && fair(lit, strikes, gap, longSlide, lane)) return { rows: lit, path };
+    if (lit && fair(lit, gap, longSlide, lane)) return { rows: lit, path };
   }
   return null;
 }
@@ -148,7 +148,7 @@ export function generateRoom(rand: Rand, type: RoomType, gap: number, longSlide:
   const target = obstacleRows(type, extraDensity, chunks);
   for (let attempt = 1; attempt <= T.maxAttempts; attempt++) {
     const rows = insert(draw(rand, type, target, chunks), strikes);
-    if (strikes.length ? fair(rows, strikes, gap, longSlide, lane) && light(rows, strikes, gap, longSlide, lane) : isPassable(rows, gap, longSlide)) return { rows, attempt, fallback: false };
+    if (strikes.length ? fair(rows, gap, longSlide, lane) && light(rows, strikes, gap, longSlide, lane) : isPassable(rows, gap, longSlide)) return { rows, attempt, fallback: false };
   }
   return { rows: insert(Array.from({ length: chunks }, () => FALLBACK).flat(), strikes), attempt: T.maxAttempts, fallback: true };
 }
@@ -176,7 +176,7 @@ export function addZombies(rand: Rand, rows: readonly string[], gap: number, lon
   for (const { i, lane: at } of spots) {
     if (count <= 0) break;
     const next = stand(i, at, out);
-    if (fair(next, strikes, gap, longSlide, lane)) { out = next; count--; }
+    if (fair(next, gap, longSlide, lane)) { out = next; count--; }
   }
   return out;
 }

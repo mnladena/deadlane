@@ -74,7 +74,8 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 /* Lembar bab: view.ts menggerakkannya. Bab yang dibuka ruangan gelap memakai lembar yang ketumpahan tinta. */
 #lembar{position:absolute;inset:-6% -8% -6% 0;z-index:4;transform-origin:0 50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;color:var(--tinta);background:linear-gradient(90deg,#d9b98f,#f0d9b4 5%,#f6e3c4 14%,#efd6b0 70%,#d9b98f);box-shadow:0 0 40px #1e0a2899;will-change:transform}
 #lembar::before{content:"";position:absolute;inset:9% 11% 9% 7%;border:3px dashed #b98f63;border-radius:14px}
-#lembar b{font-size:19cqw;font-weight:400;line-height:1}#lembar span{font:700 4.6cqw/1.3 system-ui,sans-serif}
+#lembar>*{max-width:76cqw;text-align:center;text-wrap:balance}
+#lembar b{font-size:12cqw;font-weight:400;line-height:1}#lembar strong{font-size:10.5cqw;font-weight:400;line-height:1.05}#lembar span{margin-top:1cqw;font:700 5cqw/1.3 system-ui,sans-serif}
 #lembar.tinta{color:#f3dfbd;background:radial-gradient(circle at 24% 20%,#120a20 0 17%,transparent 17.5%),radial-gradient(circle at 80% 76%,#120a20 0 23%,transparent 23.5%),radial-gradient(circle at 66% 14%,#120a20 0 6%,transparent 6.5%),radial-gradient(circle at 17% 72%,#120a20 0 8%,transparent 8.5%),linear-gradient(90deg,#160d26,#241a3a 14%,#1f1633 70%,#160d26)}
 #lembar.tinta::before{border-color:#5a4a78}
 
@@ -102,7 +103,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #title h1 i{position:relative;font-style:normal;transform-origin:50% 88%;rotate:var(--m);translate:0 var(--t,0);-webkit-text-stroke:2.2cqw #4a2453;paint-order:stroke fill;filter:drop-shadow(0 1.1cqw 0 #2b1236) drop-shadow(1cqw 2cqw 1.4cqw #2b123688)}
 #title h1 .coret::after{content:"";position:absolute;inset:14% -14% 12%;background:linear-gradient(42deg,transparent 45%,var(--syal) 45.5% 54.5%,transparent 55%),linear-gradient(-42deg,transparent 45%,var(--syal) 45.5% 54.5%,transparent 55%)}
 #kata{margin-top:1.5cqw;padding:7px 14px;max-width:94%;color:var(--tinta);background:#f8e8cb;border-radius:4px;box-shadow:0 3px 0 #b98f63,0 6px 10px #1e0a2866;font-weight:600;transform-origin:50% 100%}
-#kata p{white-space:nowrap;font-size:min(16px,3.35cqw)}#title :is(.touch,.keys){font-weight:500;margin-top:2px}
+#kata p{white-space:nowrap;font-size:min(16px,3.35cqw)}#kata :is([lang],.touch){font-size:min(17px,3.9cqw)}#title :is(.touch,.keys){font-weight:500;margin-top:2px}
 #title #go{margin:auto 0 2px;min-height:64px}
 #title #calm-label{color:var(--tinta);background:#f8e8cb;border-radius:4px;box-shadow:0 3px 0 #b98f63;padding:0 12px;margin-bottom:6px;min-height:44px}
 #title.rebah{pointer-events:none}
@@ -128,7 +129,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #label{align-self:stretch;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(8px,.9cqh);padding:1.6cqh 6px;background:#f8ead0;clip-path:polygon(1% .6%,99% 0,100% 99.4%,0 100%)}
 #potret{width:min(132px,15cqh);height:auto;rotate:-3deg;filter:drop-shadow(0 2px 0 #d9bf95)}
 #label h1{font-size:34px;line-height:1}
-#label p{font-size:min(14px,3.7cqw);line-height:1.3}#label #sebab{font-size:15px;font-weight:700}
+#label p{font-size:min(14px,3.7cqw);line-height:1.3}#label #sebab{font-size:15px;font-weight:700;text-wrap:balance}
 #result-coins{font-size:54px;line-height:1;color:#b3262c}
 #label #result-best{font-size:min(16px,4.5cqw);font-weight:700}
 #result #same-seed{min-height:44px;padding:4px 18px;animation:unlock var(--kunci,.7s) ease-in}
@@ -176,7 +177,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
     <div id="place"></div><div id="horde-text"></div>
     <div id="relics"></div>
   </div>
-  <div id="lembar" aria-hidden="true" hidden><b></b><span></span></div>
+  <div id="lembar" aria-hidden="true" hidden><b></b><strong lang="en"></strong><span lang="en"></span></div>
   <div id="doors" hidden></div>
   <div id="toast" role="status" hidden></div>
   <div id="lesson" role="status" hidden>↑ Lompat!</div>
@@ -189,7 +190,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
   <div id="title" class="screen">
     <h1 aria-label="Deadlane"><i style="--m:-7deg;--t:1cqw;--u:0">D</i><i style="--m:4deg;--t:-1cqw;--u:1">E</i><i style="--m:-3deg;--t:0.5cqw;--u:2">A</i><i style="--m:5deg;--t:-0.5cqw;--u:3">D</i><i style="--m:-4deg;--t:1cqw;--u:4">L</i><i class=coret style="--m:3deg;--t:-0.6cqw;--u:5">A</i><i style="--m:-5deg;--t:0.6cqw;--u:6">N</i><i style="--m:7deg;--t:0cqw;--u:7">E</i></h1>
     <div id="kata">
-      <p>Mereka dicoret dari cerita. Kini mereka mengejarmu.</p>
+      <p lang="en">Find the last page before the ink finds you.</p>
       <p class="touch">Geser untuk pindah jalur, lompat, dan slide.</p>
       <p class="keys">Panah atau WASD untuk pindah jalur, lompat, dan slide.</p>
     </div>
@@ -212,7 +213,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
       <path fill="#d93b38" d="M39 60c13 8 29 8 42 0l3 8c-6 4-12 6-18 6l3 19-11-3 1-16c-8 0-16-2-23-6z"/>
       <path fill="none" stroke="#c4232b" stroke-width="8" stroke-linecap="round" d="M21 17c22 24 50 48 79 70M99 13C75 34 44 62 22 90"/>
     </svg>
-    <p id="sebab">Horde menangkapmu</p>
+    <p id="sebab" lang="en">They almost remembered who they were.</p>
     <div id="result-coins"></div>
     <p id="result-best"></p>
     <p id="result-place"></p>

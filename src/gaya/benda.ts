@@ -111,31 +111,14 @@ function mata() {
   return o.build();
 }
 
-/** Bentuk sementara R17: kain krem meruncing, ikatan di kepala dan di kaki, wajah gelap; matanya dipasang terpisah. Setinggi zombie. */
-function pocong() {
-  const o = new Kriya(), e = .3, KAIN = 0xe9d9b8, TALI = 0x9c7f5a;
-  o.hangat = .3; o.kaki = [-.2, .8];
-  o.gelang([[0, .2, .17, 0, 0], [.14, .15, .13, 0, 0], [.34, .29, .23, 0, 0], [.8, .36, .27, 0, 0], [1.08, .31, .25, 0, 0], [1.34, .34, .28, 0, 0], [1.52, .24, .21, 0, 0], [1.6, .07, .07, 0, 0], [1.75, .19, .14, 0, 0], [1.76, .01, .01, 0, 0]], 8, .2, (i, j) => [KAIN, (i % 2 ? .9 : 1.06) * (j === 7 ? 1.15 : 1)], e);
-  o.gelang([[1.57, .1, .1, 0, 0], [1.64, .1, .1, 0, 0]], 8, .2, () => [TALI, 1], e).gelang([[.1, .18, .16, 0, 0], [.18, .18, .16, 0, 0]], 8, .2, () => [TALI, 1], e).gelang([[.92, .37, .29, 0, 0], [1.0, .36, .285, 0, 0]], 8, .2, () => [TALI, 1], e);
-  o.tempel(lingkar(0, 1.34, .29, 12, .24), .285, 0x2a1a2c, e);
+/** Bentuk sementara R17: bayangan orang dari kertas gelap, bawahnya sobek dan lengannya menggapai, dengan lembar pucat di belakangnya sebagai tepi. Matanya dipasang terpisah. Setinggi zombie. */
+function sosok() {
+  const o = new Kriya(), e = .3;
+  const orang = cermin([[0, .34], [.09, .08], [.16, .3], [.27, .02], [.31, .42], [.27, .78], [.42, .74], [.52, .98], [.66, 1.2], [.55, 1.18], [.56, 1.36], [.46, 1.2], [.36, 1.34], [.38, 1.06], [.27, 1.12], [.32, 1.36], [.27, 1.6], [.13, 1.72], [0, 1.74]]);
+  o.hangat = .2;
+  o.tebal(lebarkan(orang, .05), .05, 0xa99fc0, { z: .1, e, balik: true }).tebal(orang, .08, 0x211933, { z: .2, e, terangRusuk: 1.6 });
   return o.build();
 }
-/** Bentuk sementara R18: pena celup setinggi 5 m, ujung matanya di titik nol. */
-function pena() {
-  const o = new Kriya(), e = 1, K = 8, warna = (h: number) => (i: number): [number, number] => [h, i % 2 ? .86 : 1.08];
-  o.tebal([[0, 0], [.3, .75], [.24, 1.2], [-.24, 1.2], [-.3, .75]], .1, 0xf1e2c4, { z: .05, e, balik: true }).tempel([[0, .02], [.13, .34], [0, .5], [-.13, .34]], .06, 0xc4232b, e).tempel([[-.02, .45], [.02, .45], [.02, .85], [-.02, .85]], .06, 0x4a2740, e);
-  o.gelang([[1.1, .3, .3, 0, 0], [1.35, .36, .36, 0, 0], [1.5, .36, .36, 0, 0]], K, 0, warna(0x4a2740), e).gelang([[1.5, .32, .32, 0, 0], [3.3, .3, .3, 0, 0], [4.7, .17, .17, 0, 0], [5, .02, .02, 0, 0]], K, 0, warna(0xf3e8d2), e).gelang([[3.0, .315, .315, 0, 0], [3.2, .312, .312, 0, 0]], K, 0, warna(0xc4232b), e);
-  return o.build();
-}
-/** Coretan sepanjang 1 m ke -z, selebar satu jalur: alas merah dan guratan bolak-balik yang lebih terang. */
-function tinta() {
-  const o = new Kriya(); o.cahaya = false;
-  o.quad([-.6, .017, 0], [.62, .017, 0], [.58, .017, -1], [-.63, .017, -1], 0xa81c28, 1);
-  for (const [a, b, z] of [[-.7, .7, 0], [.7, -.7, .5]]) o.quad([a, .02, -z], [a, .02, -z - .16], [b, .02, -z - .5], [b, .02, -z - .34], 0xe0343c, 1).quad([a, .02, -z - .16], [a, .02, -z], [b, .02, -z - .34], [b, .02, -z - .5], 0xe0343c, 1);
-  return o.build();
-}
-/** Garis bidik pena: 1 m ke -z, tipis dan polos, supaya tidak dikira tinta. */
-const bidik = () => new Kriya().polos(o => o.quad([-.065, .024, 0], [.065, .024, 0], [.065, .024, -1], [-.065, .024, -1], 0xff5a50, 1)).build();
 
 function tokoh() {
   const o = new Kriya(), e = .3, J = JUBAH;
@@ -201,7 +184,7 @@ function bayang() {
 export const benda = () => ({
   L: bahayaL(), H: bahayaH(), W: bahayaW(), ...koin(), bayar: bayar(), bayang: bayang(),
   pintu: { safe: pintu('safe'), treasure: pintu('treasure'), cursed: pintu('cursed') } as Record<RoomType, THREE.BufferGeometry>,
-  zombie: [zombie(0), zombie(1)], lengan: [lengan(-1), lengan(1)], mata: mata(), pocong: pocong(), pena: pena(), tinta: tinta(), bidik: bidik(), ...tokoh(), kaca: lembar(serpih, 0xfff0d6, 1).build(),
+  zombie: [zombie(0), zombie(1)], lengan: [lengan(-1), lengan(1)], mata: mata(), sosok: sosok(), ...tokoh(), kaca: lembar(serpih, 0xfff0d6, 1).build(),
 });
 
 /** Zombie yang dihantam menjadi kertas beterbangan; cincin perisai; debu kaki. */

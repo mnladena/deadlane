@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { darkRows, inked, type Bab } from '../src/bab.ts';
+import { darkRows, type Bab } from '../src/bab.ts';
 import { ROOM_TYPES, findPath, isPassable, mulberry32 } from '../src/dungeon.ts';
 import { RELICS, createRun, enterRoom, has, type Relic, type Run } from '../src/sim.ts';
 import { TUNING as T, gapFor } from '../src/tuning.ts';
@@ -23,11 +23,10 @@ export function roomFor(bab: Bab, seed: number, shift = 0): Run {
   return s;
 }
 
-/** 1.000 seeds of one chapter: every room is passable, and a perfect bot never trips and smashes all the zombies the pen leaves. */
+/** 1.000 seeds of one chapter: every room is passable, and a perfect bot never trips and smashes every zombie. */
 export function babTest(bab: Bab) {
   test(`T26 ${bab}: 1.000 seed, pemeriksa jalur dan bot sempurna`, () => {
-    const ways = bab === 'kosong' ? [0, 1, 2, 3] : // the last leaves the aim to the pen
-       bab === 'pasar' ? [0, 1] : [0];
+    const ways = bab === 'pasar' ? [0, 1] : [0]; // the second plays blind in the dark
     const seen = { rooms: 0, strikes: 0, smashed: 0, alt: 0, still: 0, over: 0 };
     for (let seed = 0; seed < 1000; seed++) for (const way of ways) {
       const s = roomFor(bab, seed), rand = mulberry32(seed);
@@ -37,13 +36,13 @@ export function babTest(bab: Bab) {
         assert.equal(s.rows.length, 16, label);
         assert.ok(s.rows.some(r => /[LHW]/.test(r)), label);
         const strikes = s.strikes.map(e => ({ kind: e.kind, chunk: e.chunk }));
-        for (const rows of inked(s.rows, strikes)) assert.ok(isPassable(rows, gap, shoes) && findPath(rows, gap, shoes, s.lane, true), `pemeriksa: ${label}`);
+        assert.ok(isPassable(s.rows, gap, shoes) && findPath(s.rows, gap, shoes, s.lane, true), `pemeriksa: ${label}`);
         const own = bab === 'kampung' || (bab === 'pasar' && s.roomType === 'cursed') ? 0 : onFirst ? 1 : 2;
         assert.equal(strikes.length, own, label);
         assert.ok(strikes.every(e => e.chunk > 0), label);
         // Under way before the door cards show.
         for (const e of s.strikes) assert.ok(e.from <= s.door.z - T.doorSight * s.speed + 1e-6, label);
-        const minimum = bab === 'sekolah' ? own * 5 : bab === 'kosong' ? own * 3 : 0;
+        const minimum = bab === 'sekolah' ? own * 5 : 0;
         assert.ok(placed <= Math.max(wanted, minimum), label);
         if (placed < wanted) seen.over++;
         for (const e of strikes) if (e.kind === 'lampu') {
@@ -53,20 +52,14 @@ export function babTest(bab: Bab) {
         }
         for (const o of s.obstacles) if (o.kind === 'Z') { if (o.alt === undefined) seen.still++; else seen.alt++; }
         s.events = [];
-        const room = s.room, before = s.obstacles.filter(o => o.kind === 'Z').length, lanes = s.strikes.map((_, k) => (way + k * (seed % 3)) % 3);
-        let left = before, aims: (number | null)[] = [];
-        botRoom(s, Math.floor(rand() * 3), { aim: bab === 'kosong' && way < 3 ? lanes : [], blind: bab === 'pasar' && way === 1, watch: s => {
-          if (s.room !== room) return;
-          left = s.obstacles.filter(o => o.kind === 'Z').length;
-          if (s.strikes.length) aims = s.strikes.map(e => e.lane);
-        } });
+        const before = s.obstacles.filter(o => o.kind === 'Z').length;
+        botRoom(s, Math.floor(rand() * 3), { blind: way === 1 });
         assert.ok(!s.dead && s.immune === 0 && !s.events.some(e => e === 'stumble' || e === 'baited' || e === 'shatter'), `tersandung: ${label}`);
-        if (bab === 'kosong' && way < 3) assert.deepEqual(aims, lanes, `sasaran pena: ${label}`);
         assert.equal(s.events.includes('broken'), false, `rantai putus: ${label}`);
-        assert.equal(s.events.filter(e => e === 'smash').length, left, `zombie terlewat: ${label}`);
-        seen.rooms++; seen.strikes += strikes.length; seen.smashed += left;
+        assert.equal(s.events.filter(e => e === 'smash').length, before, `zombie terlewat: ${label}`);
+        seen.rooms++; seen.strikes += strikes.length; seen.smashed += before;
       }
     }
-    console.log(`${bab}: ${seen.rooms} ruangan, ${seen.strikes} kejadian, ${seen.smashed} zombie dihantam semua, ${seen.over} ruangan kurang dari jumlah horde, pocong pindah/di tempat ${seen.alt}/${seen.still}`);
+    console.log(`${bab}: ${seen.rooms} ruangan, ${seen.strikes} kejadian, ${seen.smashed} zombie dihantam semua, ${seen.over} ruangan kurang dari jumlah horde, bayangan pindah/di tempat ${seen.alt}/${seen.still}`);
   });
 }

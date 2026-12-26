@@ -1,6 +1,6 @@
 // Pure game rules: no DOM, no Three.js, no clock. One call to step() is 1/60 s.
 import { ROOM_TYPES, addZombies, generateRoom, mulberry32, pick, shuffle, type Rand, type RoomType } from './dungeon.ts';
-import { babFor, darkRows, inkLane, strikesFor, type Bab, type Strike } from './bab.ts';
+import { babFor, darkRows, strikesFor, type Bab, type Strike } from './bab.ts';
 import { STEP, TUNING as T, gapFor, speedFor, steps } from './tuning.ts';
 
 export type Action = 'left' | 'right' | 'up' | 'down';
@@ -9,14 +9,14 @@ export type Relic = 'shoes' | 'bait' | 'heart' | 'pouch';
 export const RELICS: Relic[] = ['shoes', 'bait', 'heart', 'pouch'];
 export type GameEvent = 'jump' | 'slide' | 'coin' | 'stumble' | 'baited' | 'relic' | 'payout' | 'door' | 'noisy' | 'floor' | 'dead'
   | 'smash' | 'broken' | 'shield' | 'shatter' | 'closing'
-  /** Chapters: the lights dip, go out, come back; the pocong land; the pen aims, then draws. */
-  | 'dip' | 'dark' | 'light' | 'tok' | 'aim' | 'draw';
+  /** Chapters: the lights dip, go out, come back; the shadows land. */
+  | 'dip' | 'dark' | 'light' | 'tok';
 
 export interface Coin { lane: number; z: number }
 /** `hit` means done with: touched, or a zombie left behind or beside a smashed one. `smashed` is the tick a zombie was knocked away. `line`: one of a tight line. `alt`: the lane it hops to and back from; it always ends in `lane`. */
 export interface Obstacle { lane: number; z: number; kind: ObstacleKind; hit: boolean; smashed?: number; line?: boolean; alt?: number }
-/** A chapter's rule at work between two places on the road. `lane` is the pen's, null until it has aimed; `hit`: this stroke has tripped the player. */
-export interface StrikeAt { kind: Strike['kind']; chunk: number; from: number; to: number; lane: number | null; hit: boolean }
+/** A chapter's rule at work between two places on the road. */
+export interface StrikeAt { kind: Strike['kind']; chunk: number; from: number; to: number }
 /** `relic` is what the cursed door shows; null once every relic is owned. */
 export interface Door { z: number; order: RoomType[]; relic: Relic | null }
 export interface DoorChoice { room: number; floor: number; order: RoomType[]; type: RoomType; relic: Relic | null; bounty: number; hordeBefore: number }
@@ -112,9 +112,8 @@ export function enterRoom(s: Run, type: RoomType, relic: Relic | null = null, bo
     const at = e.chunk * 4, dark = darkRows(e);
     // No lantern on a dark row (never seen in tests): the lights stay on.
     if (e.kind === 'lampu' && !dark.every(i => s.rows[i].includes('Z'))) return [];
-    const [from, to] = e.kind === 'lampu' ? [rowZ(dark[0] - 0.5), rowZ(dark[1]) + T.hitDepth]
-      : e.kind === 'pena' ? [rowZ(at + 0.5), rowZ(at + 0.5 + T.penRows)] : [rowZ(at), rowZ(at + 2)];
-    return [{ kind: e.kind, chunk: e.chunk, from, to, lane: null, hit: false }];
+    const [from, to] = e.kind === 'lampu' ? [rowZ(dark[0] - 0.5), rowZ(dark[1]) + T.hitDepth] : [rowZ(at), rowZ(at + 2)];
+    return [{ kind: e.kind, chunk: e.chunk, from, to }];
   });
   const inLine = (i: number) => s.strikes.some(e => e.kind === 'barisan' && e.chunk === i >> 2);
   s.rows.forEach((row, i) => [...row].forEach((cell, lane) => {
@@ -127,7 +126,7 @@ export function enterRoom(s: Run, type: RoomType, relic: Relic | null = null, bo
     } else if (cell !== '.') s.obstacles.push({ lane, z, kind: cell as ObstacleKind, hit: false });
   }));
   if (s.bab === 'kampung') {
-    // On the first page only every second pocong that has room changes lanes.
+    // On the first page only every second shadow that has room changes lanes.
     let n = 0;
     for (const o of s.obstacles) {
       const row = s.rows[rowOf(s, o.z)];
@@ -144,26 +143,15 @@ export function enterRoom(s: Run, type: RoomType, relic: Relic | null = null, bo
 }
 
 const rowOf = (s: Run, z: number) => Math.round((z - s.firstRowZ) / s.spacing);
-/** Rises by one each time the pocong land, and is `i` when those of row `i` land for the last time. */
+/** Rises by one each time the shadows land, and is `i` when those of row `i` land for the last time. */
 const beatAt = (s: Run, z: number) => (z - s.firstRowZ + T.hopLand * s.speed) / s.spacing;
-/** Where a pocong is while the player is at `z`: its place across the lanes, and 0..1 how high it hops. */
-export function pocongAt(s: Run, o: Obstacle, z: number) {
+/** Where a shadow is while the player is at `z`: its place across the lanes, and 0..1 how high it hops. */
+export function shadowAt(s: Run, o: Obstacle, z: number) {
   const beat = beatAt(s, z), left = rowOf(s, o.z) - Math.floor(beat), share = T.hopTime * s.speed / s.spacing;
   if (left <= 0) return { x: o.lane, up: 0 };
   const lane = (landings: number) => landings % 2 ? o.alt ?? o.lane : o.lane;
   const t = Math.max(0, (beat - Math.floor(beat) - 1 + share) / share);
   return { x: lane(left) + (lane(left - 1) - lane(left)) * t, up: 4 * t * (1 - t) };
-}
-/** How far the pen has drawn while the player is at `z`; `from` before it touches the road. */
-export function penTip(s: Run, e: StrikeAt, z: number) {
-  const done = (z - e.from + (T.penLock - T.penDrop) * s.speed) / (T.penDraw * s.speed);
-  return e.lane === null ? e.from : e.from + (e.to - e.from) * Math.min(1, Math.max(0, done));
-}
-/** The pen commits to a lane: from here on it is as good as a wall for the path checker. */
-export function aimPen(s: Run, e: StrikeAt, lane: number) {
-  e.lane = lane;
-  s.rows = inkLane(s.rows, e.chunk, lane);
-  s.events.push('aim');
 }
 /** True while the road is dark: the lights are out and only eyes and coins show. */
 export const lightsOut = (s: Run, z: number) => s.strikes.some(e => e.kind === 'lampu' && z >= e.from && z < e.to);
@@ -174,20 +162,10 @@ function strike(s: Run, before: number) {
   if (s.bab === 'kampung' && Math.floor(beatAt(s, s.z)) > Math.floor(beatAt(s, before))
     && s.obstacles.some(o => o.kind === 'Z' && !o.hit && o.z > s.z && o.z < s.z + 60)) s.events.push('tok');
   for (const e of s.strikes) {
-    if (e.kind === 'lampu') {
-      if (passed(e.from - T.lampCue * s.speed) || passed(e.from - T.lampCue / 2 * s.speed)) s.events.push('dip');
-      if (passed(e.from)) s.events.push('dark');
-      if (passed(e.to)) s.events.push('light');
-    } else if (e.kind === 'pena') {
-      if (e.lane === null && s.z >= e.from - T.penLock * s.speed) aimPen(s, e, Math.round(s.x)); // where the body is seen, as at a door line
-      if (passed(e.from - (T.penLock - T.penDrop) * s.speed)) s.events.push('draw');
-      // Whatever the ink reaches is struck out of the story: gone, neither smashed nor missed.
-      const tip = penTip(s, e, s.z), gone = (o: Coin) => o.lane === e.lane && o.z > e.from && o.z < tip;
-      if (tip > e.from && s.z < e.from) {
-        s.obstacles = s.obstacles.filter(o => !gone(o));
-        s.coinItems = s.coinItems.filter(c => !gone(c));
-      }
-    }
+    if (e.kind !== 'lampu') continue;
+    if (passed(e.from - T.lampCue * s.speed) || passed(e.from - T.lampCue / 2 * s.speed)) s.events.push('dip');
+    if (passed(e.from)) s.events.push('dark');
+    if (passed(e.to)) s.events.push('light');
   }
 }
 
@@ -267,9 +245,7 @@ function smash(s: Run) {
 function collide(s: Run) {
   if (s.immune > 0) return;
   const o = s.obstacles.find(o => !o.hit && Math.abs(o.z - s.z) < T.hitDepth
-    && Math.abs(o.lane - s.x) < T.laneReach && !clears(s, o.kind))
-    // Wet ink trips whoever stands or slides on it, once per stroke.
-    ?? s.strikes.find(e => e.kind === 'pena' && e.lane !== null && !e.hit && !s.air && s.z >= e.from && s.z < e.to && Math.abs(e.lane - s.x) < T.laneReach);
+    && Math.abs(o.lane - s.x) < T.laneReach && !clears(s, o.kind));
   if (!o) return;
   o.hit = true;
   breakChain(s);

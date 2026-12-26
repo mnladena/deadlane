@@ -1,4 +1,4 @@
-// Tempat Bab 1, "Kuburan Senja", dipakai semua bab selama aturannya dicoba: jalan ungu di antara nisan, pohon gundul berlentera, dan gerbang di depan bulan.
+// Tempat Bab 1, "The Forgotten Graveyard", dipakai semua bab sampai tempat lain digambar: jalan ungu di antara nisan, pohon gundul berlentera, dan gerbang di depan bulan.
 import * as THREE from 'three';
 import type { Tempat, Titik } from './bahan.ts';
 import { acak, balok, campur, kotak, Kriya, bintang, lebarkan, letak, lingkar, luas, muka, TAU, type P, type V3 } from './kertas.ts';

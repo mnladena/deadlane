@@ -53,7 +53,7 @@ export function clearMessages() {
 const CLING = 'Horde menempel. Tersandung sekarang berarti mati.';
 /** Goes first in the queue, and drawHud drops it once it is no longer true. */
 export function explainCling() { explanations.unshift({ text: CLING, left: steps(3.5) }); }
-/** Once per run and chapter. First in the queue, and gone before the earliest strike: the pen's shadow comes 2.9 s after the door. */
+/** Once per run and chapter. First in the queue, and gone before the earliest strike, 3.8 s after the door. */
 export function explainBab(s: Run) {
   const { hint } = BAB[s.bab];
   if (hint && !babExplained.has(s.bab)) explanations.unshift({ text: hint, left: steps(2.8) });
@@ -122,7 +122,7 @@ export function showEvent(e: GameEvent, s: Run) {
   if (e === 'door') news.until = Math.min(news.until, Math.max(s.tick, news.from + NEWS_MIN));
   // The chapter sheet says it. Calm mode has no sheet, so there it stays a line of text.
   if (e === 'floor') {
-    if ($<HTMLInputElement>('calm').checked) explanations.unshift({ text: `Bab ${s.floor}. Lebih cepat.`, left: steps(2.2) });
+    if ($<HTMLInputElement>('calm').checked) explanations.unshift({ text: `${BAB[s.bab].nama}. ${BAB[s.bab].kalimat}`, left: steps(2.2) });
     explainBab(s);
   }
   if (e === 'shield' && !shieldExplained) {

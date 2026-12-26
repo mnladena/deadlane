@@ -1,7 +1,7 @@
 // Menggambar satu Run sebagai buku pop-up. Hanya membaca keadaan simulasi: jeda membekukan gambar dan ulang tidak meninggalkan sisa.
 import * as THREE from 'three';
 import { BAB } from './bab.ts';
-import { lightsOut, penTip, pocongAt, type Run } from './sim.ts';
+import { lightsOut, shadowAt, type Run } from './sim.ts';
 import { STEP, TUNING as T, steps } from './tuning.ts';
 import { Kawanan, PAGAR, bahanKertas, bahanKilau, berdiri, buatSeragam, pakaiTempat, type Tempat } from './gaya/bahan.ts';
 import { Kriya, buatSerat } from './gaya/kertas.ts';
@@ -54,8 +54,8 @@ export function createView(canvas: HTMLCanvasElement) {
   const ruas = tempat.ruas.map(g => buat(g, latar, 6));
   const L = buat(b.L, benda, 24), H = buat(b.H, benda, 24), W = buat(b.W, benda, 24), koin = buat(b.koin, benda, 120), sinar = buat(b.sinar, benda, 60);
   const zombie = b.zombie.map(g => buat(g, benda, 24)), lengan = b.lengan.map(g => buat(g, benda, 35)), mata = buat(b.mata, polos, 40);
-  const pocong = buat(b.pocong, benda, 24), pena = buat(b.pena, polos, 2), tinta = buat(b.tinta, polos, 80), bidik = buat(b.bidik, polos, 24);
-  for (const k of [...zombie, ...lengan, mata, pocong]) k.mesh.name = 'zombie'; // dicari tools/playtest.mjs
+  const sosok = buat(b.sosok, benda, 24);
+  for (const k of [...zombie, ...lengan, mata, sosok]) k.mesh.name = 'zombie'; // dicari tools/playtest.mjs
   for (const k of [L, H, W]) k.mesh.name = 'rintangan';
   const pintu = { safe: buat(b.pintu.safe, polos, 2), treasure: buat(b.pintu.treasure, polos, 2), cursed: buat(b.pintu.cursed, polos, 2) };
   const bayar = buat(b.bayar, polos, 1), kaca = buat(b.kaca, polos, 12);
@@ -70,7 +70,7 @@ export function createView(canvas: HTMLCanvasElement) {
   // Benda di jalan rebah ke belakang pada kakinya dan memipih seperti kertas; tegak = 1 tidak mengubah apa pun.
   const rebah = (q: number) => (q - 1) * Math.PI / 2, tebal = (q: number) => Math.min(1, .15 + .85 * q), angkatRebah = (q: number) => .05 * Math.max(0, 1 - q);
 
-  const lembar = document.getElementById('lembar')!, [judulBab, isiBab] = lembar.children;
+  const lembar = document.getElementById('lembar')!, [judulBab, namaBab, isiBab] = lembar.children;
   /** Halaman yang lembarnya sudah dipotong jeda; tidak muncul lagi di tengah jalan setelah hitung mundur. */
   let dilewati: { run: Run; room: number } | null = null;
   function putLembar(s: Run, sejak: number, h: Halaman) {
@@ -80,7 +80,8 @@ export function createView(canvas: HTMLCanvasElement) {
     if (lembar.hidden) return;
     const masuk = Math.min(1, sejak / LEMBAR[0]), balik = Math.max(0, (sejak - LEMBAR[0]) / LEMBAR[1]);
     judulBab.textContent = `Bab ${s.floor}`;
-    isiBab.textContent = `${BAB[s.bab].nama} · Lebih cepat`;
+    namaBab.textContent = BAB[s.bab].nama;
+    isiBab.textContent = BAB[s.bab].kalimat;
     lembar.classList.toggle('tinta', s.roomType === 'cursed');
     lembar.style.transform = `perspective(280cqw) translateX(${108 * (1 - masuk) ** 2}%) rotateY(${-42 * (1 - masuk) - 175 * balik * balik}deg)`;
   }
@@ -93,11 +94,11 @@ export function createView(canvas: HTMLCanvasElement) {
   }
 
   const frame = new THREE.Matrix4(), angles = new THREE.Euler(), size3 = new THREE.Vector3();
-  function putZombie(id: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, { solid = true, arms = 0, tegak = 1, susut = 1, kain = false } = {}) {
+  function putZombie(id: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, { solid = true, arms = 0, tegak = 1, susut = 1, gelap = false } = {}) {
     frame.makeRotationFromEuler(angles.set(rx + rebah(tegak), ry, rz, 'YXZ')).setPosition(x, y + angkatRebah(tegak), z).scale(size3.set(1, susut, tebal(tegak)));
     mata.put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame);
     if (!solid) return;
-    if (kain) { pocong.put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame); return; }
+    if (gelap) { sosok.put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame); return; }
     for (const i of [0, 1]) { const side = i ? 1 : -1; lengan[i].put(side * .34, .93 + side * arms, .04, 1, 1, 1, side * arms * 2.5 - .12, side * .12, 0, frame); }
     zombie[id % 2].put(0, 0, 0, 1, 1, 1, 0, 0, 0, frame);
   }
@@ -147,31 +148,6 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     return 0;
   }
-  /** R18: bayangan pena berlari 1,2 dtk di depan pemain, di jalurnya, lalu berhenti di awal coretan; pena turun, menarik tinta, dan terangkat. */
-  let penaX = 0, penaTick = 0;
-  function putPena(s: Run, z: number, mati: number) {
-    for (const e of s.strikes) {
-      if (e.kind !== 'pena') continue;
-      const sisa = (e.from - z) / s.speed, x = ((e.lane ?? s.x) - 1) * LANE;
-      if (sisa > T.penShadow || z > e.to + 6) continue;
-      const ujung = penTip(s, e, z);
-      for (let a = e.from; a < ujung - .01; a++) tinta.put(x, 0, z - a, 1, 1, Math.min(1, ujung - a));
-      // Terkunci: bergeser ke tengah jalurnya dalam sekejap, bukan melompat.
-      const lewat = e.lane === null ? 0 : (T.penLock - sisa) / T.penDrop, turun = Math.min(1, Math.max(0, lewat)), angkat = Math.max(0, (T.penLock - T.penDrop - T.penDraw - sisa) / .35) + mati / .35;
-      if (e.lane === null || Math.abs(s.tick - penaTick) > 60) penaX = x; else penaX += (x - penaX) * Math.min(1, (s.tick - penaTick) * .2);
-      penaTick = s.tick;
-      // Garis bidik dari kaki pemain: putus-putus dan ikut badannya, lalu utuh dan diam di jalur sasaran sampai tinta selesai.
-      const kaki = z + .6, tuju = z + Math.min(sisa, T.penLock) * s.speed;
-      if (mati) { /* sasarannya sudah tertangkap */ } else if (e.lane !== null) { if (ujung < e.to && tuju > kaki) bidik.put(x, 0, -.6, 1, 1, tuju - kaki); }
-      else for (let a = Math.floor(kaki / 1.3) * 1.3; a < tuju; a += 1.3) { const p = Math.max(a, kaki), q = Math.min(a + .8, tuju); if (q > p) bidik.put(x, 0, z - p, 1, 1, q - p); }
-      if (angkat >= 1) continue;
-      const muncul = Math.min(1, (T.penShadow - sisa) / .25), d = Math.max(Math.min(sisa, T.penLock) * s.speed, ujung - z), y = 2.4 * (1 - turun * turun) + 7 * angkat ** 2 + 4 * (1 - muncul);
-      const gurat = ujung > e.from && ujung < e.to ? Math.sin(ujung * 2.6) * .45 : 0, dekat = .55 + .45 * turun;
-      bayang.put(penaX + gurat, .024, -d, 1.15 * muncul * dekat * (1 - angkat), 1, 2.2 * muncul * dekat * (1 - angkat));
-      pena.put(penaX + gurat, y + .02, -d, 1, 1, 1, -.18, .25, -.42);
-    }
-  }
-
   /** `hias` menggerakkan syal; `diam` = berdiri di layar judul. Sesudah `mati` ia ditarik dari lompat atau slide ke berdiri, lalu meronta. */
   function putHero(s: Run, time: number, hias: number, diam: boolean, mati: number) {
     const ditarik = THREE.MathUtils.smoothstep(mati, LOMPAT, LOMPAT + TERBANG), meronta = mati > .3 ? Math.sin(mati * 70) : 0;
@@ -253,10 +229,10 @@ export function createView(canvas: HTMLCanvasElement) {
         const age = time + mati - o.smashed * STEP;
         if (age < FLIGHT) hantam(Math.floor(o.z), x, o.lane - 1 || (Math.floor(o.z) % 2 ? 1 : -1), Math.max(0, age), -T.hitDepth, !s.dead);
       } else if (o.kind === 'Z') {
-        const kain = s.bab === 'kampung', { x: jalur, up } = kain ? pocongAt(s, o, z) : { x: o.lane, up: 0 }, px = (jalur - 1) * LANE;
+        const gelap = s.bab === 'kampung', { x: jalur, up } = gelap ? shadowAt(s, o, z) : { x: o.lane, up: 0 }, px = (jalur - 1) * LANE;
         const lunge = Math.min(1, Math.max(0, (0.5 - d / s.speed) / 0.15)), sway = Math.sin(time * 4 + o.z);
         if (seen) bayang.put(px, 0.02, -d, .46 * Math.min(1, q) * (1 - .3 * up), 1, .38 * Math.min(1, q) * (1 - .3 * up));
-        putZombie(Math.floor(o.z), px, .55 * up, -d, (kain ? .35 : .6) * lunge, kain ? 0 : sway * 0.12, kain ? 0 : sway * 0.09, { solid: seen, arms: sway * 0.05, tegak: q, susut, kain });
+        putZombie(Math.floor(o.z), px, .55 * up, -d, (gelap ? .35 : .6) * lunge, gelap ? 0 : sway * 0.12, gelap ? 0 : sway * 0.09, { solid: seen, arms: sway * 0.05, tegak: q, susut, gelap });
       } else if (seen) (o.kind === 'L' ? L : o.kind === 'H' ? H : W).put(x, angkatRebah(q), -d, 1, susut, tebal(q), rebah(q));
     }
     for (const c of s.coinItems) {
@@ -265,7 +241,6 @@ export function createView(canvas: HTMLCanvasElement) {
       koin.put(x, y, -d, 1, Math.max(.08, q), 1, 0, Math.sin(time * 4 + c.z * .5) * .9, 0);
       if (d < 32 && q > .5) sinar.put(x, y, -d, 1, 1, 1, -.3, 0, Math.sin(time * 2 + c.z) * .2);
     }
-    putPena(s, z, mati);
     if (s.rewardZ - z < 60) bayar.put(0, 0, z - s.rewardZ, 1, Math.max(.05, tegakDi(s.rewardZ - z)), 1);
     const doorAhead = s.door.z - z, qPintu = tegakDi(doorAhead);
     if (doorAhead < (T.doorSight + 0.5) * s.speed) s.door.order.forEach((t, lane) => pintu[t].put((lane - 1) * LANE, angkatRebah(qPintu), -doorAhead, 1, Math.max(.01, robohDi(doorAhead)), tebal(qPintu), rebah(qPintu)));

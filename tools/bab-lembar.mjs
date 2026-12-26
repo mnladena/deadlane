@@ -1,4 +1,4 @@
-// Satu gambar per aturan bab (R15-R18): enam saat berurutan dari satu kejadian, dimainkan bot dari tes. Hasil: playtest/bab/<bab>-<lebar>.png
+// Satu gambar per aturan bab (R15-R17): enam saat berurutan dari satu kejadian, dimainkan bot dari tes. Hasil: playtest/bab/<bab>-<lebar>.png
 // Jalankan sesudah `vite build --outDir dist-dev`: node --experimental-strip-types --no-warnings tools/bab-lembar.mjs [bab ...]
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { preview } from 'vite';
@@ -6,12 +6,11 @@ import { openPhone, sleep } from './browser.mjs';
 import { createRun } from '../src/sim.ts';
 import { botRoom } from '../test/bot.ts';
 
-/** Detik terhadap awal kejadian (`from`); pocong: terhadap saat pemain tiba di barisnya. */
+/** Detik terhadap awal kejadian (`from`); kampung: terhadap saat pemain tiba di barisnya. */
 const SAAT = {
   pasar: [[-1.3, 'terang'], [-0.75, 'redup'], [-0.05, 'sesaat sebelum padam'], [0.2, 'padam'], [0.9, 'padam, baris kedua'], [1.45, 'menyala lagi']],
   sekolah: [[-1.6, 'barisan terlihat'], [-0.7, 'mendekat'], [0.06, 'hantaman 1'], [0.88, 'hantaman 3'], [1.68, 'hantaman 5'], [2.15, 'minggir dari dinding']],
   kampung: [[-1.7, 'di jalur sebelah atau jalurnya'], [-1.3, 'loncat'], [-1.0, 'dari baris sebelumnya'], [-0.5, 'loncatan terakhir'], [-0.3, 'mendarat, 0,4 dtk'], [0.08, 'dihantam']],
-  kosong: [[-2.0, 'bayangan mengikuti'], [-1.35, 'sesaat sebelum terkunci'], [-1.0, 'terkunci, pena turun'], [-0.65, 'tinta ditarik'], [-0.2, 'selesai'], [0.9, 'lari di sampingnya']],
 };
 const pilih = process.argv.slice(2), daftar = Object.keys(SAAT).filter(b => !pilih.length || pilih.includes(b));
 mkdirSync('playtest/bab', { recursive: true });
@@ -23,13 +22,10 @@ function main(bab) {
     const s = createRun(seed, false, bab), log = [], jejak = [];
     let e = s.strikes[0]?.from;
     if (bab === 'kampung') e = s.obstacles.find(o => o.alt !== undefined && o.z > s.firstRowZ + 3 * s.spacing && o.z < s.firstRowZ + 9 * s.spacing)?.z;
-    if (e === undefined || (bab === 'kosong' && !s.obstacles.some(o => o.kind === 'L' && o.z > e))) continue;
+    if (e === undefined) continue;
     if (bab === 'sekolah' && s.rows[4] === '.B.') continue; // barisan di tepi: keluar ke satu arah saja
     const kunci = e, laju = s.speed;
-    botRoom(s, 1, { watch: (r, aksi) => { log.push(...aksi.map(a => [r.tick - 1, a])); if (r.room === 3) jejak.push([r.tick, r.z, r.x]); } });
-    // Pena: pemain berpindah jalur selama dibidik, supaya garisnya terlihat mengikuti.
-    const x = d => jejak.find(([, z]) => z >= kunci + d * laju)[2];
-    if (bab === 'kosong' && x(-2) === x(-1.35)) continue;
+    botRoom(s, 1, { watch: (r, aksi) => { log.push(...aksi.map(a => [r.tick - 1, a])); if (r.room === 3) jejak.push([r.tick, r.z]); } });
     return { seed, log, langkah: SAAT[bab].map(([d, teks]) => [jejak.find(([, z]) => z >= kunci + d * laju)[0], teks, d]) };
   }
 }
